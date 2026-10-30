@@ -15,7 +15,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   type StyleProp,
   StyleSheet,
   Text,
@@ -46,6 +45,7 @@ export default function InicioSesionScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(null);
   const { height, width } = useWindowDimensions();
+  const [initialHeight] = useState(height);
   const insets = useSafeAreaInsets();
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
@@ -111,17 +111,17 @@ export default function InicioSesionScreen() {
       </View>
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        enabled={Platform.OS === 'ios'}
         style={styles.keyboardView}>
-        <ScrollView
-          contentContainerStyle={[
+        <View
+          style={[
             styles.content,
             {
-              paddingTop: Platform.select({ ios: 4, android: 39, default: 18 }),
+              paddingTop: Math.max(24, Math.min(150, (initialHeight - 500) / 2)),
               paddingBottom: Math.max(insets.bottom, 24),
             },
-          ]}
-          keyboardShouldPersistTaps="handled">
+          ]}>
           <View style={styles.contentInner}>
             <View style={styles.brand}>
               <View style={styles.logo}>
@@ -193,14 +193,14 @@ export default function InicioSesionScreen() {
                     autoCapitalize="none"
                     autoComplete="email"
                     autoCorrect={false}
+                    editable
                     keyboardType="email-address"
-                    onBlur={() => setFocusedField(null)}
                     onChangeText={setEmail}
-                    onFocus={() => setFocusedField('email')}
                     placeholder="nombre@correo.com"
                     placeholderTextColor={colors.placeholder}
                     returnKeyType="next"
                     selectionColor={colors.cyan}
+                    showSoftInputOnFocus
                     style={styles.input}
                     value={email}
                   />
@@ -225,15 +225,15 @@ export default function InicioSesionScreen() {
                     accessibilityLabel="Contraseña"
                     autoCapitalize="none"
                     autoComplete="current-password"
-                    onBlur={() => setFocusedField(null)}
+                    editable
                     onChangeText={setPassword}
-                    onFocus={() => setFocusedField('password')}
                     onSubmitEditing={handleLogin}
                     placeholder="Ingresa tu contraseña"
                     placeholderTextColor={colors.placeholder}
                     returnKeyType="go"
                     secureTextEntry={!showPassword}
                     selectionColor={colors.cyan}
+                    showSoftInputOnFocus
                     style={styles.input}
                     value={password}
                   />
@@ -315,7 +315,7 @@ export default function InicioSesionScreen() {
               </Pressable>
             </View>
           </View>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </View>
   );
@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    flexGrow: 1,
+    flex: 1,
     paddingHorizontal: 20,
   },
   contentInner: {
