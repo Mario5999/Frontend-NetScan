@@ -43,7 +43,7 @@ export default function InicioSesionScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(null);
+  const [focusedField] = useState<'email' | 'password' | null>(null);
   const { height, width } = useWindowDimensions();
   const [initialHeight] = useState(height);
   const insets = useSafeAreaInsets();

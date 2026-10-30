@@ -30,17 +30,23 @@ export default function AppShell() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const isHome = pathname === '/inicio';
+  const isLogin = pathname === '/inicio-sesion';
+  const hasDarkChrome = isHome || isLogin;
   const showTabs = !hiddenTabRoutes.has(pathname);
 
   return (
     <SafeAreaView
       edges={['top', 'left', 'right']}
-      style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar style="auto" />
+      style={[
+        styles.container,
+        { backgroundColor: hasDarkChrome ? '#071628' : theme.background },
+      ]}>
+      <StatusBar style={hasDarkChrome ? 'light' : 'auto'} />
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: theme.background },
+          contentStyle: { backgroundColor: hasDarkChrome ? '#071628' : theme.background },
         }}
       />
       {showTabs && (
@@ -49,8 +55,8 @@ export default function AppShell() {
           style={[
             styles.tabBar,
             {
-              backgroundColor: theme.background,
-              borderTopColor: theme.backgroundElement,
+              backgroundColor: isHome ? '#071628' : theme.background,
+              borderTopColor: isHome ? 'rgba(99, 155, 194, 0.2)' : theme.backgroundElement,
               paddingBottom: Math.max(insets.bottom, 8),
             },
           ]}>
@@ -66,7 +72,15 @@ export default function AppShell() {
                 <Text
                   style={[
                     styles.tabLabel,
-                    { color: active ? theme.text : theme.textSecondary },
+                    {
+                      color: isHome
+                        ? active
+                          ? '#54d2ff'
+                          : '#8da5bd'
+                        : active
+                          ? theme.text
+                          : theme.textSecondary,
+                    },
                   ]}>
                   {tab.label}
                 </Text>
