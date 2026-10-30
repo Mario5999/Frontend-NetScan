@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
+import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 const colors = {
@@ -121,6 +122,15 @@ export default function InicioScreen() {
           accessibilityRole="button"
           onPress={() => router.navigate('/detalles-red')}
           style={({ pressed }) => [styles.networkCard, pressed && styles.pressed]}>
+          <Image
+            source={require('../../istockphoto-2084953046-612x612.jpg')}
+            contentFit="cover"
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, styles.networkOverlay]}
+          />
           <View style={styles.networkTop}>
             <View style={styles.wifiIcon}>
               <Icon name="wifi" size={23} color={colors.cyan} />
@@ -314,11 +324,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.amber,
   },
   networkCard: {
+    position: 'relative',
+    overflow: 'hidden',
     padding: 18,
     borderRadius: 23,
     backgroundColor: colors.panel,
     borderWidth: 1,
     borderColor: colors.border,
+  },
+  networkOverlay: {
+    backgroundColor: 'rgba(7, 22, 40, 0.58)',
   },
   networkTop: {
     flexDirection: 'row',

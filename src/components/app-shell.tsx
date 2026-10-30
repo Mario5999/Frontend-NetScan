@@ -31,8 +31,10 @@ export default function AppShell() {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const isHome = pathname === '/inicio';
+  const isScan = pathname === '/escaneo';
   const isLogin = pathname === '/inicio-sesion';
-  const hasDarkChrome = isHome || isLogin;
+  const hasDarkChrome = isHome || isScan || isLogin;
+  const hasDarkTabs = isHome || isScan;
   const showTabs = !hiddenTabRoutes.has(pathname);
 
   return (
@@ -55,8 +57,10 @@ export default function AppShell() {
           style={[
             styles.tabBar,
             {
-              backgroundColor: isHome ? '#071628' : theme.background,
-              borderTopColor: isHome ? 'rgba(99, 155, 194, 0.2)' : theme.backgroundElement,
+              backgroundColor: hasDarkTabs ? '#071628' : theme.background,
+              borderTopColor: hasDarkTabs
+                ? 'rgba(99, 155, 194, 0.2)'
+                : theme.backgroundElement,
               paddingBottom: Math.max(insets.bottom, 8),
             },
           ]}>
@@ -73,7 +77,7 @@ export default function AppShell() {
                   style={[
                     styles.tabLabel,
                     {
-                      color: isHome
+                      color: hasDarkTabs
                         ? active
                           ? '#54d2ff'
                           : '#8da5bd'
