@@ -52,7 +52,7 @@ const hiddenTabRoutes = new Set([
   '/terminos-condiciones',
   '/recuperar-contrasena',
   '/generar-token',
-  '/nueva-contraseña',
+  '/nueva-contrasena',
   '/contrasena-actualizada',
   '/alertas',
   '/historial-escaneos',
@@ -70,8 +70,20 @@ export default function AppShell() {
   const isProfile = pathname === '/perfil';
   const isAlerts = pathname === '/alertas';
   const isLogin = pathname === '/inicio-sesion';
+  const isPasswordRecovery =
+    pathname === '/recuperar-contrasena' ||
+    pathname === '/generar-token' ||
+    pathname === '/nueva-contrasena' ||
+    pathname === '/contrasena-actualizada';
   const hasDarkChrome =
-    isHome || isScan || isDevices || isChannels || isProfile || isAlerts || isLogin;
+    isHome ||
+    isScan ||
+    isDevices ||
+    isChannels ||
+    isProfile ||
+    isAlerts ||
+    isLogin ||
+    isPasswordRecovery;
   const hasDarkTabs = isHome || isScan || isDevices || isChannels || isProfile;
   const showTabs = !hiddenTabRoutes.has(pathname);
 
