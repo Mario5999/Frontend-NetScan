@@ -69,6 +69,8 @@ export default function AppShell() {
   const isChannels = pathname === '/canales';
   const isProfile = pathname === '/perfil';
   const isAlerts = pathname === '/alertas';
+  const isHistory = pathname === '/historial-escaneos';
+  const isNetworkDetails = pathname === '/detalles-red';
   const isLogin = pathname === '/inicio-sesion';
   const isPasswordRecovery =
     pathname === '/recuperar-contrasena' ||
@@ -82,6 +84,8 @@ export default function AppShell() {
     isChannels ||
     isProfile ||
     isAlerts ||
+    isHistory ||
+    isNetworkDetails ||
     isLogin ||
     isPasswordRecovery;
   const hasDarkTabs = isHome || isScan || isDevices || isChannels || isProfile;
