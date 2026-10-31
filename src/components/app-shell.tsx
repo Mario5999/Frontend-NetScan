@@ -2,15 +2,48 @@ import { router, Stack, usePathname } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { SymbolView } from 'expo-symbols';
 
 import { useTheme } from '@/hooks/use-theme';
 
 const tabs = [
-  { route: '/inicio', label: 'Inicio' },
-  { route: '/escaneo', label: 'Escaneo' },
-  { route: '/dispositivos', label: 'Dispositivos' },
-  { route: '/canales', label: 'Canales' },
-  { route: '/perfil', label: 'Perfil' },
+  {
+    route: '/inicio',
+    label: 'Inicio',
+    icon: { ios: 'house', android: 'home', web: 'home' },
+  },
+  {
+    route: '/escaneo',
+    label: 'Escaneo',
+    icon: {
+      ios: 'dot.radiowaves.left.and.right',
+      android: 'radar',
+      web: 'radar',
+    },
+  },
+  {
+    route: '/dispositivos',
+    label: 'Dispositivos',
+    icon: {
+      ios: 'laptopcomputer',
+      android: 'devices',
+      web: 'devices',
+    },
+  },
+  {
+    route: '/canales',
+    label: 'Canales',
+    icon: {
+      ios: 'chart.bar.xaxis',
+      android: 'bar_chart',
+      web: 'bar_chart',
+    },
+  },
+  {
+    route: '/perfil',
+    label: 'Perfil',
+    icon: { ios: 'person', android: 'person', web: 'person' },
+  },
 ] as const;
 
 const hiddenTabRoutes = new Set([
@@ -32,9 +65,14 @@ export default function AppShell() {
   const theme = useTheme();
   const isHome = pathname === '/inicio';
   const isScan = pathname === '/escaneo';
+  const isDevices = pathname === '/dispositivos';
+  const isChannels = pathname === '/canales';
+  const isProfile = pathname === '/perfil';
+  const isAlerts = pathname === '/alertas';
   const isLogin = pathname === '/inicio-sesion';
-  const hasDarkChrome = isHome || isScan || isLogin;
-  const hasDarkTabs = isHome || isScan;
+  const hasDarkChrome =
+    isHome || isScan || isDevices || isChannels || isProfile || isAlerts || isLogin;
+  const hasDarkTabs = isHome || isScan || isDevices || isChannels || isProfile;
   const showTabs = !hiddenTabRoutes.has(pathname);
 
   return (
@@ -70,9 +108,29 @@ export default function AppShell() {
               <Pressable
                 key={tab.route}
                 accessibilityRole="tab"
+                accessibilityLabel={tab.label}
                 accessibilityState={{ selected: active }}
                 onPress={() => router.navigate(tab.route)}
                 style={styles.tab}>
+                <View
+                  style={[
+                    styles.tabIcon,
+                    active && hasDarkTabs && styles.tabIconActive,
+                  ]}>
+                  <SymbolView
+                    name={tab.icon}
+                    size={19}
+                    tintColor={
+                      hasDarkTabs
+                        ? active
+                          ? '#54d2ff'
+                          : '#8da5bd'
+                        : active
+                          ? theme.text
+                          : theme.textSecondary
+                    }
+                  />
+                </View>
                 <Text
                   style={[
                     styles.tabLabel,
@@ -104,16 +162,30 @@ const styles = StyleSheet.create({
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 10,
+    paddingTop: 5,
   },
   tab: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 54,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 2,
+  },
+  tabIcon: {
+    width: 36,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  tabIconActive: {
+    backgroundColor: 'rgba(84, 210, 255, 0.1)',
+    borderColor: 'rgba(84, 210, 255, 0.22)',
   },
   tabLabel: {
-    fontSize: 12,
+    fontSize: 9,
     fontWeight: '600',
   },
 });
