@@ -5,6 +5,9 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { useLocalSearchParams } from 'expo-router';
+import { Alert } from 'react-native';
+import { solicitarRecuperacion } from '@/services/backend';
 
 function InfoRow({
   icon,
@@ -36,7 +39,19 @@ function InfoRow({
 export default function GenerarTokenScreen() {
   useAppThemeMode();
   const insets = useSafeAreaInsets();
-  const generateToken = () => router.push('/nueva-contrasena');
+  const { email } = useLocalSearchParams<{ email?: string }>();
+  const generateToken = async () => {
+    if (typeof email !== 'string') {
+      Alert.alert('Correo requerido', 'Solicita primero la recuperación desde el formulario.');
+      return;
+    }
+    try {
+      const response = await solicitarRecuperacion(email);
+      router.push({ pathname: '/nueva-contrasena', params: { token: response.token } });
+    } catch (error) {
+      Alert.alert('No se pudo generar el token', error instanceof Error ? error.message : 'Intenta nuevamente.');
+    }
+  };
 
   return (
     <View style={styles.screen}>

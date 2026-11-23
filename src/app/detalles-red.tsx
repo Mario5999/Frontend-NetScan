@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { useEffect, useState } from 'react';
+import { getRedDetalles } from '@/services/backend';
 
 const networkDetails = [
   { label: 'SSID', value: 'Casa_5G' },
@@ -14,6 +16,10 @@ const networkDetails = [
 
 export default function DetallesRedScreen() {
   useAppThemeMode();
+  const [details, setDetails] = useState<any>(null);
+  useEffect(() => {
+    getRedDetalles().then(setDetails).catch(() => undefined);
+  }, []);
   return (
     <View style={styles.screen}>
       <View pointerEvents="none" style={styles.backgroundGrid}>
@@ -58,7 +64,7 @@ export default function DetallesRedScreen() {
               tintColor={colors.cyan}
             />
           </View>
-          <Text style={styles.networkName}>Casa_5G</Text>
+          <Text style={styles.networkName}>{details?.connection?.ssid ?? 'Casa_5G'}</Text>
           <View style={styles.connectionBadge}>
             <View style={styles.connectionDot} />
             <Text style={styles.connectionText}>Conexión excelente</Text>

@@ -1,4 +1,6 @@
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { getHistorial } from '@/services/backend';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
@@ -38,6 +40,10 @@ const scanHistory = [
 
 export default function HistorialEscaneosScreen() {
   useAppThemeMode();
+  const [data, setData] = useState<any>(null);
+  useEffect(() => {
+    getHistorial().then(setData).catch(() => undefined);
+  }, []);
   return (
     <View style={styles.screen}>
       <View pointerEvents="none" style={styles.backgroundGrid}>
@@ -65,7 +71,7 @@ export default function HistorialEscaneosScreen() {
             <Icon name="back" color={colors.cyan} />
           </Pressable>
           <View style={styles.headerCopy}>
-            <Text style={styles.eyebrow}>8 ESCANEOS GUARDADOS</Text>
+            <Text style={styles.eyebrow}>{data?.savedScanCount ?? 8} ESCANEOS GUARDADOS</Text>
             <Text style={styles.title}>Historial</Text>
           </View>
         </View>
@@ -73,7 +79,7 @@ export default function HistorialEscaneosScreen() {
         <View style={styles.scoreCard}>
           <View style={styles.scoreRing}>
             <View style={styles.scoreInner}>
-              <Text style={styles.scoreValue}>94</Text>
+              <Text style={styles.scoreValue}>{data?.networkScore ?? 94}</Text>
               <Text style={styles.scoreMax}>/100</Text>
             </View>
           </View>

@@ -1,8 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import WifiManager from 'react-native-wifi-reborn';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import {
+  analyzeWifiMeasurement,
+  type WifiAnalysisResult,
+} from '@/services/wifi-analysis';
 
 const icons = {
   wifi: { ios: 'wifi', android: 'wifi', web: 'wifi' },
@@ -36,23 +49,85 @@ function Icon({
 
 export default function EscaneoScreen() {
   useAppThemeMode();
-  const [progress, setProgress] = useState(0);
-  const running = progress > 0 && progress < 100;
-  const done = progress === 100;
+  const [analysis, setAnalysis] = useState<WifiAnalysisResult | null>(null);
+  const [measurementNotice, setMeasurementNotice] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+  const done = analysis !== null;
 
-  useEffect(() => {
-    if (!running) {
-      return;
+  const startScan = async () => {
+    setRunning(true);
+    setAnalysis(null);
+    setMeasurementNotice(null);
+    setErrorMessage(null);
+
+    try {
+      if (Platform.OS !== 'android') {
+        throw new Error('La lectura de señal está habilitada primero para Android.');
+      }
+
+      const connected = await WifiManager.connectionStatus();
+      const measurement: {
+        connected: boolean;
+        signalDbm?: number;
+        frequencyMhz?: number;
+      } = { connected };
+      const unavailableMeasurements: string[] = [];
+
+      if (connected) {
+        const [signal, frequency] = await Promise.allSettled([
+          WifiManager.getCurrentSignalStrength(),
+          WifiManager.getFrequency(),
+        ]);
+
+        if (
+          signal.status === 'fulfilled' &&
+          Number.isInteger(signal.value) &&
+          signal.value >= -126 &&
+          signal.value <= 0
+        ) {
+          measurement.signalDbm = signal.value;
+        } else {
+          unavailableMeasurements.push('la intensidad de señal');
+        }
+
+        if (
+          frequency.status === 'fulfilled' &&
+          Number.isInteger(frequency.value) &&
+          ((frequency.value >= 2400 && frequency.value <= 2500) ||
+            (frequency.value >= 4900 && frequency.value <= 7125))
+        ) {
+          measurement.frequencyMhz = frequency.value;
+        } else {
+          unavailableMeasurements.push('la frecuencia');
+        }
+      }
+
+      const result = await analyzeWifiMeasurement(measurement);
+      setAnalysis(result);
+      if (unavailableMeasurements.length > 0) {
+        setMeasurementNotice(
+          `Análisis parcial: no fue posible obtener ${unavailableMeasurements.join(' ni ')} en este dispositivo.`,
+        );
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo completar el análisis de la conexión Wi-Fi.',
+      );
+    } finally {
+      setRunning(false);
     }
+  };
 
-    const timer = setTimeout(() => {
-      setProgress((current) => Math.min(current + 20, 100));
-    }, 400);
-
-    return () => clearTimeout(timer);
-  }, [progress, running]);
-
-  const startScan = () => setProgress(1);
+  const qualityLabels: Record<WifiAnalysisResult['signal']['quality'], string> = {
+    excellent: 'Excelente',
+    good: 'Buena',
+    fair: 'Regular',
+    weak: 'Débil',
+    unavailable: 'No disponible',
+  };
 
   return (
     <View style={styles.screen}>
@@ -112,68 +187,73 @@ export default function EscaneoScreen() {
 
         <View style={styles.status}>
           <Text style={styles.statusTitle}>
-            {done
-              ? 'Análisis completado'
-              : running
-                ? 'Analizando tu red...'
+            {running
+              ? 'Midiendo la conexión...'
+              : analysis
+                ? analysis.connected
+                  ? 'Análisis completado'
+                  : 'Sin conexión Wi-Fi'
                 : 'Todo listo para analizar'}
           </Text>
           <Text style={styles.statusDescription}>
-            {done
-              ? 'Tu red está protegida y funcionando correctamente.'
-              : running
-                ? 'Buscando dispositivos, interferencias y riesgos.'
-                : 'Revisa el rendimiento y la seguridad en segundos.'}
+            {running
+              ? 'Leyendo la señal y la frecuencia disponibles en este teléfono.'
+              : analysis
+                ? analysis.connected
+                  ? 'Se analizaron las mediciones disponibles de la conexión actual.'
+                  : 'Conéctate a una red Wi-Fi para poder analizarla.'
+                : 'Se analizará únicamente la conexión Wi-Fi actual de este teléfono.'}
           </Text>
         </View>
 
-        {running || done ? (
+        {running ? (
           <View style={styles.progressCard}>
-            <View style={styles.progressMeta}>
-              <Text style={styles.progressLabel}>
-                {done ? 'Completado' : 'Escaneando dispositivos'}
-              </Text>
-              <Text style={styles.progressValue}>{progress}%</Text>
-            </View>
-            <View
-              accessibilityLabel={`Progreso del escaneo: ${progress}%`}
-              style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: `${progress}%` }]} />
-            </View>
+            <ActivityIndicator size="small" color={colors.cyan} />
+            <Text style={styles.progressLabel}>Obteniendo y analizando mediciones...</Text>
           </View>
         ) : null}
 
-        {done ? (
+        {analysis ? (
           <View style={styles.resultCard}>
             <View style={styles.resultHeader}>
               <View style={styles.networkIcon}>
                 <Icon name="wifi" color={colors.cyan} />
               </View>
               <View style={styles.networkCopy}>
-                <Text style={styles.networkName}>Casa_5G</Text>
-                <Text style={styles.networkSecurity}>WPA3 · Red segura</Text>
-              </View>
-              <View style={styles.qualityBadge}>
-                <Text style={styles.qualityText}>Excelente</Text>
+                <Text style={styles.networkName}>
+                  {analysis.connected ? 'Conexión Wi-Fi actual' : 'Sin conexión Wi-Fi'}
+                </Text>
+                <Text style={styles.networkSecurity}>
+                  Señal: {qualityLabels[analysis.signal.quality]} · Seguridad: no evaluada
+                </Text>
               </View>
             </View>
             <View style={styles.resultGrid}>
               <View style={styles.resultMetric}>
-                <Text style={styles.metricLabel}>BSSID</Text>
-                <Text style={styles.metricValue}>A4:2B:8C:91:07:FE</Text>
-              </View>
-              <View style={styles.resultMetric}>
-                <Text style={styles.metricLabel}>Canal</Text>
-                <Text style={styles.metricValue}>6</Text>
-              </View>
-              <View style={styles.resultMetric}>
                 <Text style={styles.metricLabel}>Frecuencia</Text>
-                <Text style={styles.metricValue}>5 GHz</Text>
+                <Text style={styles.metricValue}>
+                  {analysis.frequencyMhz === null
+                    ? 'No disponible'
+                    : `${analysis.band} (${analysis.frequencyMhz} MHz)`}
+                </Text>
               </View>
               <View style={styles.resultMetric}>
                 <Text style={styles.metricLabel}>Señal</Text>
-                <Text style={styles.metricValue}>-42 dBm</Text>
+                <Text style={styles.metricValue}>
+                  {analysis.signal.dbm === null ? 'No disponible' : `${analysis.signal.dbm} dBm`}
+                </Text>
               </View>
+            </View>
+            <View style={styles.analysisNotes}>
+              <Text style={styles.analysisNote}>{analysis.security.message}</Text>
+              {measurementNotice ? (
+                <Text style={styles.analysisNote}>{measurementNotice}</Text>
+              ) : null}
+              {analysis.recommendations.map((recommendation) => (
+                <Text key={recommendation} style={styles.analysisNote}>
+                  - {recommendation}
+                </Text>
+              ))}
             </View>
           </View>
         ) : null}
@@ -181,7 +261,7 @@ export default function EscaneoScreen() {
         <Pressable
           accessibilityRole="button"
           disabled={running}
-          onPress={startScan}
+          onPress={() => void startScan()}
           style={({ pressed }) => [
             styles.scanButton,
             pressed && !running && styles.pressed,
@@ -197,14 +277,18 @@ export default function EscaneoScreen() {
           </Text>
         </Pressable>
 
-        {!running && !done ? (
-          <View style={styles.privacyNote}>
-            <Icon name="shield" size={18} color={colors.green} />
-            <Text style={styles.privacyText}>
-              El análisis es privado. Ningún dato sale de tu dispositivo.
-            </Text>
+        {errorMessage ? (
+          <View accessibilityRole="alert" style={styles.errorCard}>
+            <Text style={styles.errorText}>{errorMessage}</Text>
           </View>
         ) : null}
+
+        <View style={styles.privacyNote}>
+          <Icon name="shield" size={18} color={colors.green} />
+          <Text style={styles.privacyText}>
+            Solo se envían al backend conexión, señal y frecuencia; no el nombre ni identificadores de la red.
+          </Text>
+        </View>
       </ScrollView>
     </View>
   );
@@ -365,6 +449,11 @@ const styles = createThemedStyles(() => StyleSheet.create({
     textAlign: 'center',
   },
   progressCard: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
     padding: 16,
     borderRadius: 18,
     backgroundColor: colors.panel,
@@ -380,22 +469,6 @@ const styles = createThemedStyles(() => StyleSheet.create({
   progressLabel: {
     color: colors.muted,
     fontSize: 12,
-  },
-  progressValue: {
-    color: colors.cyan,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  progressTrack: {
-    height: 7,
-    overflow: 'hidden',
-    borderRadius: 4,
-    backgroundColor: 'rgba(141, 165, 189, 0.16)',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 4,
-    backgroundColor: colors.cyan,
   },
   resultCard: {
     padding: 16,
@@ -431,17 +504,6 @@ const styles = createThemedStyles(() => StyleSheet.create({
     fontSize: 11,
     marginTop: 4,
   },
-  qualityBadge: {
-    borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    backgroundColor: 'rgba(87, 223, 161, 0.1)',
-  },
-  qualityText: {
-    color: colors.green,
-    fontSize: 10,
-    fontWeight: '600',
-  },
   resultGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -453,6 +515,17 @@ const styles = createThemedStyles(() => StyleSheet.create({
   resultMetric: {
     width: '50%',
     gap: 5,
+  },
+  analysisNotes: {
+    gap: 8,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  analysisNote: {
+    color: colors.muted,
+    fontSize: 11,
+    lineHeight: 16,
   },
   metricLabel: {
     color: colors.muted,
@@ -494,6 +567,18 @@ const styles = createThemedStyles(() => StyleSheet.create({
     color: colors.muted,
     fontSize: 11,
     lineHeight: 16,
+  },
+  errorCard: {
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 112, 112, 0.35)',
+    backgroundColor: 'rgba(255, 112, 112, 0.08)',
+  },
+  errorText: {
+    color: '#ff9b9b',
+    fontSize: 12,
+    lineHeight: 18,
   },
   pressed: {
     opacity: 0.78,

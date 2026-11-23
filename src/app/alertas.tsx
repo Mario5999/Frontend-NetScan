@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { getAlertas, markAlertasRead } from '@/services/backend';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -71,8 +72,20 @@ const alerts = [
 export default function AlertasScreen() {
   useAppThemeMode();
   const [unreadAlerts, setUnreadAlerts] = useState<string[]>(['new-device']);
+  useEffect(() => {
+    getAlertas()
+      .then((data) => setUnreadAlerts(data.alerts.filter((item: any) => !item.read).map((item: any) => item.id)))
+      .catch(() => undefined);
+  }, []);
 
-  const markAllAsRead = () => setUnreadAlerts([]);
+  const markAllAsRead = async () => {
+    try {
+      await markAlertasRead();
+      setUnreadAlerts([]);
+    } catch {
+      setUnreadAlerts([]);
+    }
+  };
 
   const markAsRead = (alertId: string) => {
     setUnreadAlerts((current) => current.filter((id) => id !== alertId));

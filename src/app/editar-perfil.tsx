@@ -17,6 +17,7 @@ import {
 
 import { updateProfile, useProfile } from '@/hooks/use-profile';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { updatePerfil } from '@/services/backend';
 
 const icons = {
   back: { ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' },
@@ -66,10 +67,20 @@ export default function EditarPerfilScreen() {
     }
   };
 
-  const saveChanges = () => {
+  const saveChanges = async () => {
     const trimmedUsername = username.trim();
     if (!trimmedUsername) {
       Alert.alert('Nombre requerido', 'Escribe un nombre de usuario para continuar.');
+      return;
+    }
+
+    try {
+      await updatePerfil(trimmedUsername, photoUri);
+    } catch (error) {
+      Alert.alert(
+        'El backend no pudo persistir el perfil',
+        error instanceof Error ? error.message : 'No hay almacenamiento disponible.',
+      );
       return;
     }
 

@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { Alert } from 'react-native';
+import { register } from '@/services/backend';
 
 const icons = {
   back: { ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' },
@@ -69,9 +71,22 @@ export default function RegistroScreen() {
     validPassword &&
     accepted;
 
-  const submit = () => {
+  const submit = async () => {
     if (canSubmit) {
-      router.replace('/inicio');
+      try {
+        await register({
+          firstName,
+          lastName,
+          email,
+          birthDate,
+          password,
+          confirmation,
+          termsAccepted: accepted,
+        });
+        router.replace('/inicio-sesion');
+      } catch (error) {
+        Alert.alert('No se pudo registrar', error instanceof Error ? error.message : 'Verifica los datos.');
+      }
     }
   };
 

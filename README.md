@@ -10,7 +10,17 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
-2. Start the app
+2. Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_URL` to the backend address reachable from the phone (`localhost` on a phone refers to the phone itself). For a local Android development build, use the PC's private Wi-Fi IP and set `EXPO_PUBLIC_ALLOW_LOCAL_HTTP=true`; cleartext traffic is enabled only for private-IP HTTP development URLs. Use HTTPS in production. The app posts only connection status, signal strength, and frequency to `/api/vistas/red/escaneo`; it does not send the network name, BSSID, or password.
+
+3. Build the Android development app so the native Wi-Fi module is included:
+
+   ```bash
+   npx expo run:android
+   ```
+
+   Expo Go cannot load this native module. The scan does not request location and does not read SSID/BSSID.
+
+4. Start the app
 
    ```bash
    npx expo start

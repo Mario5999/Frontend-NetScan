@@ -15,6 +15,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { useLocalSearchParams } from 'expo-router';
+import { Alert } from 'react-native';
+import { cambiarContrasena } from '@/services/backend';
 
 const icons = {
   back: { ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' },
@@ -52,9 +55,19 @@ export default function NuevaContrasenaScreen() {
   const passwordsMatch = confirmation.length > 0 && password === confirmation;
   const validPassword = password.length >= 8 && passwordsMatch;
 
-  const submit = () => {
+  const { token } = useLocalSearchParams<{ token?: string }>();
+  const submit = async () => {
     if (validPassword) {
-      router.replace('/contrasena-actualizada');
+      if (typeof token !== 'string') {
+        Alert.alert('Token requerido', 'Vuelve a generar el token de recuperación.');
+        return;
+      }
+      try {
+        await cambiarContrasena(token, password, confirmation);
+        router.replace('/contrasena-actualizada');
+      } catch (error) {
+        Alert.alert('No se pudo cambiar la contraseña', error instanceof Error ? error.message : 'Intenta nuevamente.');
+      }
     }
   };
 

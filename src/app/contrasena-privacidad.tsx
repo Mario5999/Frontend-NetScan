@@ -13,6 +13,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { deleteCuenta } from '@/services/backend';
 
 const icons = {
   back: { ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' },
@@ -100,13 +101,17 @@ export default function SeguridadPrivacidadScreen() {
   useAppThemeMode();
   const [isDeleteModalVisible, setDeleteModalVisible] = useState(false);
 
-  const confirmUnavailableDeletion = () => {
+  const confirmUnavailableDeletion = async () => {
     setDeleteModalVisible(false);
-    Alert.alert(
-      'Eliminación no disponible',
-      'La cuenta no se eliminó porque esta función aún no está disponible. No se realizó ningún cambio.',
-      [{ text: 'Entendido' }],
-    );
+    try {
+      await deleteCuenta();
+    } catch (error) {
+      Alert.alert(
+        'Eliminación no disponible',
+        error instanceof Error ? error.message : 'La cuenta no se eliminó.',
+        [{ text: 'Entendido' }],
+      );
+    }
   };
 
   return (

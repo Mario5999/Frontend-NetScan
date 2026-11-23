@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { Alert } from 'react-native';
+import { solicitarRecuperacion } from '@/services/backend';
 
 export default function RecuperarContrasenaScreen() {
   useAppThemeMode();
@@ -22,9 +24,14 @@ export default function RecuperarContrasenaScreen() {
   const insets = useSafeAreaInsets();
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
-  const continueRecovery = () => {
+  const continueRecovery = async () => {
     if (validEmail) {
-      router.push('/generar-token');
+      try {
+        await solicitarRecuperacion(email);
+        router.push({ pathname: '/generar-token', params: { email } });
+      } catch (error) {
+        Alert.alert('No se pudo solicitar la recuperación', error instanceof Error ? error.message : 'Verifica el correo.');
+      }
     }
   };
 

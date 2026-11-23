@@ -5,6 +5,8 @@ import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useProfile } from '@/hooks/use-profile';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { useEffect, useState } from 'react';
+import { getInicio } from '@/services/backend';
 
 const icons = {
   wifi: { ios: 'wifi', android: 'wifi', web: 'wifi' },
@@ -82,6 +84,10 @@ function NetworkStatusBadge() {
 export default function InicioScreen() {
   useAppThemeMode();
   const profile = useProfile();
+  const [inicio, setInicio] = useState<any>(null);
+  useEffect(() => {
+    getInicio().then(setInicio).catch(() => undefined);
+  }, []);
   const firstName = profile.name.trim().split(/\s+/)[0] || 'usuario';
   const hour = new Date().getHours();
   const greeting =

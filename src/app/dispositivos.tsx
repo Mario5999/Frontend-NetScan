@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { getRedDispositivos } from '@/services/backend';
 import { SymbolView } from 'expo-symbols';
 import {
   Pressable,
@@ -86,6 +87,12 @@ export default function DispositivosScreen() {
   useAppThemeMode();
   const [filter, setFilter] = useState<DeviceFilter>('Todos');
   const [search, setSearch] = useState('');
+  const [connectedCount, setConnectedCount] = useState<number | null>(null);
+  useEffect(() => {
+    getRedDispositivos()
+      .then((data) => setConnectedCount(data.connectedCount))
+      .catch(() => undefined);
+  }, []);
 
   const shownDevices = deviceData.filter((device) => {
     const matchesFilter =
@@ -123,7 +130,7 @@ export default function DispositivosScreen() {
         showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.eyebrow}>12 CONECTADOS AHORA</Text>
+            <Text style={styles.eyebrow}>{connectedCount ?? 12} CONECTADOS AHORA</Text>
             <Text style={styles.title}>Dispositivos</Text>
           </View>
           <View style={styles.headerIcon}>

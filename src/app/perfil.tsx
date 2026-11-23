@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import {
@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { useProfile } from '@/hooks/use-profile';
 import { setAppThemeMode, useAppThemeMode, createThemedStyles, themeColors as colors } from '@/hooks/use-app-theme';
+import { getPerfil, updatePreferencias } from '@/services/backend';
+import { updateProfile } from '@/hooks/use-profile';
 
 const icons = {
   person: { ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' },
@@ -72,6 +74,17 @@ export default function PerfilScreen() {
   const [notifications, setNotifications] = useState(true);
   const darkMode = useAppThemeMode() === 'dark';
   const profile = useProfile();
+  useEffect(() => {
+    getPerfil()
+      .then((data) => {
+        setNotifications(data.preferences?.notifications ?? true);
+        updateProfile({
+          name: [data.profile?.firstName, data.profile?.lastName].filter(Boolean).join(' ') || profile.name,
+          photoUri: profile.photoUri,
+        });
+      })
+      .catch(() => undefined);
+  }, []);
   const initials =
     profile.name
       .split(/\s+/)
@@ -161,7 +174,10 @@ export default function PerfilScreen() {
               </View>
               <Switch
                 accessibilityLabel="Cambiar modo oscuro"
-                onValueChange={(enabled) => setAppThemeMode(enabled ? 'dark' : 'light')}
+                onValueChange={(enabled) => {
+                  setAppThemeMode(enabled ? 'dark' : 'light');
+                  updatePreferencias(enabled, notifications).catch(() => undefined);
+                }}
                 thumbColor="#ffffff"
                 trackColor={{
                   false: darkMode ? '#34475b' : '#c6d3dd',
@@ -183,7 +199,10 @@ export default function PerfilScreen() {
               </View>
               <Switch
                 accessibilityLabel="Cambiar notificaciones"
-                onValueChange={setNotifications}
+                onValueChange={(enabled) => {
+                  setNotifications(enabled);
+                  updatePreferencias(darkMode, enabled).catch(() => undefined);
+                }}
                 thumbColor="#ffffff"
                 trackColor={{
                   false: darkMode ? '#34475b' : '#c6d3dd',

@@ -1,6 +1,8 @@
 import { SymbolView } from 'expo-symbols';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { useEffect, useState } from 'react';
+import { getRedCanales } from '@/services/backend';
 
 const icons = {
   wifi: { ios: 'wifi', android: 'wifi', web: 'wifi' },
@@ -37,6 +39,10 @@ const nearbyNetworks = [
 
 export default function CanalesScreen() {
   useAppThemeMode();
+  const [canales, setCanales] = useState<any>(null);
+  useEffect(() => {
+    getRedCanales().then(setCanales).catch(() => undefined);
+  }, []);
   return (
     <View style={styles.screen}>
       <View pointerEvents="none" style={styles.backgroundGrid}>
@@ -68,7 +74,7 @@ export default function CanalesScreen() {
         <View style={styles.summaryCard}>
           <View style={styles.summaryItem}>
             <Text style={styles.summaryLabel}>Canal actual</Text>
-            <Text style={styles.summaryValue}>6</Text>
+            <Text style={styles.summaryValue}>{canales?.currentChannel ?? 6}</Text>
             <View style={styles.badgeDanger}>
               <Text style={styles.badgeDangerText}>Saturado</Text>
             </View>

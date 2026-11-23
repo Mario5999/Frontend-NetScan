@@ -25,6 +25,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { Alert } from 'react-native';
+import { login } from '@/services/backend';
 
 const gridSize = 24;
 
@@ -62,8 +64,13 @@ export default function InicioSesionScreen() {
     );
   }
 
-  const handleLogin = () => {
-    router.replace('/inicio');
+  const handleLogin = async () => {
+    try {
+      await login(email, password);
+      router.replace('/inicio');
+    } catch (error) {
+      Alert.alert('No se pudo iniciar sesión', error instanceof Error ? error.message : 'Verifica la conexión.');
+    }
   };
 
   return (
