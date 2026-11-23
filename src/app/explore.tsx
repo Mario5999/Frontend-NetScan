@@ -10,8 +10,10 @@ import { Collapsible } from '@/components/ui/collapsible';
 import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { createThemedStyles, useAppThemeMode } from '@/hooks/use-app-theme';
 
 export default function TabTwoScreen() {
+  useAppThemeMode();
   const safeAreaInsets = useSafeAreaInsets();
   const insets = {
     ...safeAreaInsets,
@@ -125,7 +127,7 @@ export default function TabTwoScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   scrollView: {
     flex: 1,
   },
@@ -177,4 +179,4 @@ const styles = StyleSheet.create({
     height: 100,
     alignSelf: 'center',
   },
-});
+}));

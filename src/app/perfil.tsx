@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import {
   Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,17 +11,8 @@ import {
   Text,
   View,
 } from 'react-native';
-
-const colors = {
-  background: '#071628',
-  panel: '#0d2238',
-  border: 'rgba(99, 155, 194, 0.2)',
-  cyan: '#54d2ff',
-  text: '#edf7ff',
-  muted: '#8da5bd',
-  green: '#57dfa1',
-  red: '#ff7885',
-};
+import { useProfile } from '@/hooks/use-profile';
+import { setAppThemeMode, useAppThemeMode, createThemedStyles, themeColors as colors } from '@/hooks/use-app-theme';
 
 const icons = {
   person: { ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' },
@@ -77,8 +69,17 @@ function SettingRow({
 }
 
 export default function PerfilScreen() {
-  const [darkMode, setDarkMode] = useState(true);
   const [notifications, setNotifications] = useState(true);
+  const darkMode = useAppThemeMode() === 'dark';
+  const profile = useProfile();
+  const initials =
+    profile.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || 'U';
 
   const confirmLogout = () => {
     Alert.alert('Cerrar sesión', '¿Quieres salir de tu cuenta?', [
@@ -115,25 +116,31 @@ export default function PerfilScreen() {
             <Text style={styles.title}>Perfil</Text>
           </View>
           <View style={styles.headerIcon}>
-            <Icon name="person" color={colors.cyan} />
+            {profile.photoUri ? (
+              <Image source={{ uri: profile.photoUri }} style={styles.headerProfileImage} />
+            ) : (
+              <Icon name="person" color={colors.cyan} />
+            )}
           </View>
         </View>
 
         <View style={styles.profileCard}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>AM</Text>
+            {profile.photoUri ? (
+              <Image source={{ uri: profile.photoUri }} style={styles.avatarImage} />
+            ) : (
+              <Text style={styles.avatarText}>{initials}</Text>
+            )}
             <View style={styles.avatarOnline} />
           </View>
           <View style={styles.profileCopy}>
-            <Text style={styles.profileName}>Alex Morgan</Text>
-            <Text style={styles.profileEmail}>alex.morgan@email.com</Text>
+            <Text style={styles.profileName}>{profile.name}</Text>
+            <Text style={styles.profileEmail}>{profile.email}</Text>
           </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Editar perfil"
-            onPress={() =>
-              Alert.alert('Editar perfil', 'La edición del perfil estará disponible próximamente.')
-            }
+            onPress={() => router.push('/editar-perfil')}
             style={({ pressed }) => [styles.editButton, pressed && styles.pressed]}>
             <Icon name="edit" size={16} color={colors.cyan} />
           </Pressable>
@@ -154,9 +161,12 @@ export default function PerfilScreen() {
               </View>
               <Switch
                 accessibilityLabel="Cambiar modo oscuro"
-                onValueChange={setDarkMode}
-                thumbColor={darkMode ? colors.text : '#b4c0cb'}
-                trackColor={{ false: '#34475b', true: 'rgba(84, 210, 255, 0.55)' }}
+                onValueChange={(enabled) => setAppThemeMode(enabled ? 'dark' : 'light')}
+                thumbColor="#ffffff"
+                trackColor={{
+                  false: darkMode ? '#34475b' : '#c6d3dd',
+                  true: darkMode ? 'rgba(84, 210, 255, 0.55)' : 'rgba(8, 125, 165, 0.36)',
+                }}
                 value={darkMode}
               />
             </View>
@@ -174,8 +184,11 @@ export default function PerfilScreen() {
               <Switch
                 accessibilityLabel="Cambiar notificaciones"
                 onValueChange={setNotifications}
-                thumbColor={notifications ? colors.text : '#b4c0cb'}
-                trackColor={{ false: '#34475b', true: 'rgba(84, 210, 255, 0.55)' }}
+                thumbColor="#ffffff"
+                trackColor={{
+                  false: darkMode ? '#34475b' : '#c6d3dd',
+                  true: darkMode ? 'rgba(84, 210, 255, 0.55)' : 'rgba(8, 125, 165, 0.36)',
+                }}
                 value={notifications}
               />
             </View>
@@ -195,25 +208,8 @@ export default function PerfilScreen() {
             <SettingRow
               description="Contraseña y privacidad"
               icon="lock"
-              onPress={() =>
-                Alert.alert(
-                  'Seguridad',
-                  'La configuración de contraseña y privacidad estará disponible próximamente.',
-                )
-              }
+              onPress={() => router.navigate('/contrasena-privacidad')}
               title="Seguridad"
-            />
-            <View style={styles.rowDivider} />
-            <SettingRow
-              description="Configura tus escaneos"
-              icon="settings"
-              onPress={() =>
-                Alert.alert(
-                  'Preferencias de análisis',
-                  'La configuración de análisis estará disponible próximamente.',
-                )
-              }
-              title="Preferencias de análisis"
             />
           </View>
         </View>
@@ -232,7 +228,7 @@ export default function PerfilScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -287,12 +283,17 @@ const styles = StyleSheet.create({
   headerIcon: {
     width: 44,
     height: 44,
+    overflow: 'hidden',
     borderRadius: 15,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.panel,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerProfileImage: {
+    width: '100%',
+    height: '100%',
   },
   profileCard: {
     flexDirection: 'row',
@@ -319,6 +320,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: 0.4,
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 19,
   },
   avatarOnline: {
     position: 'absolute',
@@ -426,4 +432,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: -7,
   },
-});
+}));

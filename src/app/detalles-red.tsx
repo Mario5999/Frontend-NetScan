@@ -1,16 +1,7 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-
-const colors = {
-  background: '#071628',
-  panel: '#0d2238',
-  border: 'rgba(99, 155, 194, 0.2)',
-  cyan: '#54d2ff',
-  text: '#edf7ff',
-  muted: '#8da5bd',
-  green: '#57dfa1',
-};
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 
 const networkDetails = [
   { label: 'SSID', value: 'Casa_5G' },
@@ -22,6 +13,7 @@ const networkDetails = [
 ] as const;
 
 export default function DetallesRedScreen() {
+  useAppThemeMode();
   return (
     <View style={styles.screen}>
       <View pointerEvents="none" style={styles.backgroundGrid}>
@@ -149,7 +141,7 @@ export default function DetallesRedScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -374,4 +366,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.75,
   },
-});
+}));

@@ -7,7 +7,7 @@ import {
 } from '@expo-google-fonts/inter';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
+import { ThemedStatusBar as StatusBar } from '@/components/themed-status-bar';
 import { useFonts } from 'expo-font';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -24,22 +24,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-const colors = {
-  background: '#071628',
-  panel: 'rgba(11, 34, 57, 0.76)',
-  border: 'rgba(61, 146, 190, 0.24)',
-  cyan: '#54d2ff',
-  cyanBright: '#4acfff',
-  muted: '#8da5bd',
-  placeholder: '#60758b',
-  label: '#b7c9da',
-  inputIcon: '#6387a7',
-};
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 
 const gridSize = 24;
 
 export default function InicioSesionScreen() {
+  useAppThemeMode();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -81,7 +71,7 @@ export default function InicioSesionScreen() {
       <StatusBar style="light" />
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <LinearGradient
-          colors={['#0a1d32', colors.background, '#071628']}
+          colors={[colors.gradientStart, colors.background, colors.gradientEnd]}
           locations={[0, 0.48, 1]}
           style={StyleSheet.absoluteFill}
         />
@@ -335,7 +325,7 @@ function TextLabel({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
     overflow: 'hidden',
@@ -622,4 +612,4 @@ const styles = StyleSheet.create({
     fontSize: 9,
     lineHeight: 18,
   },
-});
+}));

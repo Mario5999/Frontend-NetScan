@@ -1,10 +1,12 @@
 import { router, Stack, usePathname } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 
 import { useTheme } from '@/hooks/use-theme';
+import { createThemedStyles, themeColors as colors } from '@/hooks/use-app-theme';
+import { useProfile } from '@/hooks/use-profile';
 
 const tabs = [
   {
@@ -57,38 +59,17 @@ const hiddenTabRoutes = new Set([
   '/alertas',
   '/historial-escaneos',
   '/detalles-red',
+  '/contrasena-privacidad',
+  '/aviso-privacidad',
+  '/editar-perfil',
 ]);
 
 export default function AppShell() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
-  const isHome = pathname === '/inicio';
-  const isScan = pathname === '/escaneo';
-  const isDevices = pathname === '/dispositivos';
-  const isChannels = pathname === '/canales';
-  const isProfile = pathname === '/perfil';
-  const isAlerts = pathname === '/alertas';
-  const isHistory = pathname === '/historial-escaneos';
-  const isNetworkDetails = pathname === '/detalles-red';
-  const isLogin = pathname === '/inicio-sesion';
-  const isPasswordRecovery =
-    pathname === '/recuperar-contrasena' ||
-    pathname === '/generar-token' ||
-    pathname === '/nueva-contrasena' ||
-    pathname === '/contrasena-actualizada';
-  const hasDarkChrome =
-    isHome ||
-    isScan ||
-    isDevices ||
-    isChannels ||
-    isProfile ||
-    isAlerts ||
-    isHistory ||
-    isNetworkDetails ||
-    isLogin ||
-    isPasswordRecovery;
-  const hasDarkTabs = isHome || isScan || isDevices || isChannels || isProfile;
+  const isDark = theme.mode === 'dark';
+  const profile = useProfile();
   const showTabs = !hiddenTabRoutes.has(pathname);
 
   return (
@@ -96,13 +77,13 @@ export default function AppShell() {
       edges={['top', 'left', 'right']}
       style={[
         styles.container,
-        { backgroundColor: hasDarkChrome ? '#071628' : theme.background },
+        { backgroundColor: theme.background },
       ]}>
-      <StatusBar style={hasDarkChrome ? 'light' : 'auto'} />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: hasDarkChrome ? '#071628' : theme.background },
+          contentStyle: { backgroundColor: theme.background },
         }}
       />
       {showTabs && (
@@ -111,10 +92,8 @@ export default function AppShell() {
           style={[
             styles.tabBar,
             {
-              backgroundColor: hasDarkTabs ? '#071628' : theme.background,
-              borderTopColor: hasDarkTabs
-                ? 'rgba(99, 155, 194, 0.2)'
-                : theme.backgroundElement,
+                backgroundColor: theme.background,
+                borderTopColor: colors.border,
               paddingBottom: Math.max(insets.bottom, 8),
             },
           ]}>
@@ -131,33 +110,27 @@ export default function AppShell() {
                 <View
                   style={[
                     styles.tabIcon,
-                    active && hasDarkTabs && styles.tabIconActive,
+                    active && styles.tabIconActive,
                   ]}>
-                  <SymbolView
-                    name={tab.icon}
-                    size={19}
-                    tintColor={
-                      hasDarkTabs
-                        ? active
-                          ? '#54d2ff'
-                          : '#8da5bd'
-                        : active
-                          ? theme.text
-                          : theme.textSecondary
-                    }
-                  />
+                  {tab.route === '/perfil' && profile.photoUri ? (
+                    <Image
+                      accessible={false}
+                      source={{ uri: profile.photoUri }}
+                      style={styles.profileTabImage}
+                    />
+                  ) : (
+                    <SymbolView
+                      name={tab.icon}
+                      size={19}
+                      tintColor={active ? colors.cyan : colors.muted}
+                    />
+                  )}
                 </View>
                 <Text
                   style={[
                     styles.tabLabel,
                     {
-                      color: hasDarkTabs
-                        ? active
-                          ? '#54d2ff'
-                          : '#8da5bd'
-                        : active
-                          ? theme.text
-                          : theme.textSecondary,
+                      color: active ? colors.cyan : colors.muted,
                     },
                   ]}>
                   {tab.label}
@@ -171,37 +144,46 @@ export default function AppShell() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  tabBar: {
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 5,
-  },
-  tab: {
-    flex: 1,
-    minHeight: 54,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  tabIcon: {
-    width: 36,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  tabIconActive: {
-    backgroundColor: 'rgba(84, 210, 255, 0.1)',
-    borderColor: 'rgba(84, 210, 255, 0.22)',
-  },
-  tabLabel: {
-    fontSize: 9,
-    fontWeight: '600',
-  },
-});
+const styles = createThemedStyles(() =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+    },
+    tabBar: {
+      flexDirection: 'row',
+      borderTopWidth: StyleSheet.hairlineWidth,
+      paddingTop: 5,
+    },
+    tab: {
+      flex: 1,
+      minHeight: 54,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 2,
+    },
+    tabIcon: {
+      width: 36,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: 'transparent',
+    },
+    tabIconActive: {
+      backgroundColor: 'rgba(84, 210, 255, 0.1)',
+      borderColor: 'rgba(84, 210, 255, 0.22)',
+    },
+    profileTabImage: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: 'rgba(84, 210, 255, 0.55)',
+    },
+    tabLabel: {
+      fontSize: 9,
+      fontWeight: '600',
+    },
+  }),
+);

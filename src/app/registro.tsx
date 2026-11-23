@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
+import { ThemedStatusBar as StatusBar } from '@/components/themed-status-bar';
 import { SymbolView } from 'expo-symbols';
 import {
   KeyboardAvoidingView,
@@ -14,20 +14,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-const colors = {
-  background: '#071628',
-  panel: 'rgba(11, 34, 57, 0.82)',
-  border: 'rgba(61, 146, 190, 0.24)',
-  cyan: '#54d2ff',
-  cyanBright: '#4acfff',
-  muted: '#8da5bd',
-  placeholder: '#60758b',
-  label: '#b7c9da',
-  inputIcon: '#6387a7',
-  green: '#57dfa1',
-  red: '#ff7885',
-};
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 
 const icons = {
   back: { ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' },
@@ -60,6 +47,7 @@ function Icon({
 }
 
 export default function RegistroScreen() {
+  useAppThemeMode();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -94,7 +82,7 @@ export default function RegistroScreen() {
       <StatusBar style="light" />
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <LinearGradient
-          colors={['#0a1d32', colors.background, '#071628']}
+          colors={[colors.gradientStart, colors.background, colors.gradientEnd]}
           locations={[0, 0.48, 1]}
           style={StyleSheet.absoluteFill}
         />
@@ -375,7 +363,7 @@ export default function RegistroScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
     overflow: 'hidden',
@@ -633,4 +621,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.75,
   },
-});
+}));

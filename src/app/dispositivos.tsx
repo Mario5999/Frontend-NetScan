@@ -8,17 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-
-const colors = {
-  background: '#071628',
-  panel: '#0d2238',
-  border: 'rgba(99, 155, 194, 0.2)',
-  cyan: '#54d2ff',
-  text: '#edf7ff',
-  muted: '#8da5bd',
-  green: '#57dfa1',
-  yellow: '#ffc86b',
-};
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 
 const icons = {
   search: { ios: 'magnifyingglass', android: 'search', web: 'search' },
@@ -93,6 +83,7 @@ const deviceData: {
 const filters: DeviceFilter[] = ['Todos', 'Conocidos', 'Desconocidos'];
 
 export default function DispositivosScreen() {
+  useAppThemeMode();
   const [filter, setFilter] = useState<DeviceFilter>('Todos');
   const [search, setSearch] = useState('');
 
@@ -256,7 +247,7 @@ export default function DispositivosScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -497,4 +488,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 7,
   },
-});
+}));

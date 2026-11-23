@@ -1,16 +1,7 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-
-const colors = {
-  background: '#071628',
-  panel: '#0d2238',
-  border: 'rgba(99, 155, 194, 0.2)',
-  cyan: '#54d2ff',
-  text: '#edf7ff',
-  muted: '#8da5bd',
-  green: '#57dfa1',
-};
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 
 const terms = [
   {
@@ -36,6 +27,7 @@ const terms = [
 ] as const;
 
 export default function TerminosCondicionesScreen() {
+  useAppThemeMode();
   const goBack = () => router.back();
 
   return (
@@ -111,7 +103,7 @@ export default function TerminosCondicionesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -274,4 +266,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.75,
   },
-});
+}));

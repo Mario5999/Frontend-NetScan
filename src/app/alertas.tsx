@@ -2,18 +2,7 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-
-const colors = {
-  background: '#071628',
-  panel: '#0d2238',
-  border: 'rgba(99, 155, 194, 0.2)',
-  cyan: '#54d2ff',
-  text: '#edf7ff',
-  muted: '#8da5bd',
-  green: '#57dfa1',
-  yellow: '#ffc86b',
-  red: '#ff7885',
-};
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 
 const icons = {
   back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
@@ -33,7 +22,6 @@ const icons = {
     android: 'signal_wifi_bad',
     web: 'signal_wifi_bad',
   },
-  chevron: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
 } as const;
 
 type IconName = keyof typeof icons;
@@ -81,6 +69,7 @@ const alerts = [
 ] as const;
 
 export default function AlertasScreen() {
+  useAppThemeMode();
   const [unreadAlerts, setUnreadAlerts] = useState<string[]>(['new-device']);
 
   const markAllAsRead = () => setUnreadAlerts([]);
@@ -194,7 +183,6 @@ export default function AlertasScreen() {
                     {alert.date} · {alert.severity}
                   </Text>
                 </View>
-                <Icon name="chevron" size={17} color={colors.muted} />
               </Pressable>
             );
           })}
@@ -204,7 +192,7 @@ export default function AlertasScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -397,4 +385,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.75,
   },
-});
+}));

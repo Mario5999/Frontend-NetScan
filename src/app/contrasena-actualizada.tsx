@@ -1,21 +1,13 @@
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
+import { ThemedStatusBar as StatusBar } from '@/components/themed-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-const colors = {
-  background: '#071628',
-  panel: 'rgba(11, 34, 57, 0.82)',
-  border: 'rgba(61, 146, 190, 0.24)',
-  cyan: '#54d2ff',
-  text: '#edf7ff',
-  muted: '#8da5bd',
-  green: '#57dfa1',
-};
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 
 export default function ContrasenaActualizadaScreen() {
+  useAppThemeMode();
   const insets = useSafeAreaInsets();
 
   return (
@@ -23,7 +15,7 @@ export default function ContrasenaActualizadaScreen() {
       <StatusBar style="light" />
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <LinearGradient
-          colors={['#0a1d32', colors.background, '#071628']}
+          colors={[colors.gradientStart, colors.background, colors.gradientEnd]}
           locations={[0, 0.48, 1]}
           style={StyleSheet.absoluteFill}
         />
@@ -84,7 +76,7 @@ export default function ContrasenaActualizadaScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
     overflow: 'hidden',
@@ -200,4 +192,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.75,
   },
-});
+}));

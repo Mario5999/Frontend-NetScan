@@ -1,17 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-
-const colors = {
-  background: '#071628',
-  panel: '#0d2238',
-  border: 'rgba(99, 155, 194, 0.2)',
-  cyan: '#54d2ff',
-  text: '#edf7ff',
-  muted: '#8da5bd',
-  green: '#57dfa1',
-  yellow: '#ffc86b',
-  red: '#ff7885',
-};
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 
 const icons = {
   wifi: { ios: 'wifi', android: 'wifi', web: 'wifi' },
@@ -47,6 +36,7 @@ const nearbyNetworks = [
 ];
 
 export default function CanalesScreen() {
+  useAppThemeMode();
   return (
     <View style={styles.screen}>
       <View pointerEvents="none" style={styles.backgroundGrid}>
@@ -197,7 +187,7 @@ export default function CanalesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -536,4 +526,4 @@ const styles = StyleSheet.create({
     fontSize: 10,
     marginTop: 4,
   },
-});
+}));

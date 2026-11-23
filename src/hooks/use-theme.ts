@@ -3,12 +3,17 @@
  * https://docs.expo.dev/guides/color-schemes/
  */
 
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { themeColors, useAppThemeMode } from '@/hooks/use-app-theme';
 
 export function useTheme() {
-  const scheme = useColorScheme();
-  const theme = scheme === 'dark' ? 'dark' : 'light';
+  const mode = useAppThemeMode();
 
-  return Colors[theme];
+  return {
+    text: themeColors.text,
+    background: themeColors.background,
+    backgroundElement: themeColors.panel,
+    backgroundSelected: themeColors.border,
+    textSecondary: themeColors.muted,
+    mode,
+  };
 }

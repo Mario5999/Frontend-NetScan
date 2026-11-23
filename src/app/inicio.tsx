@@ -1,19 +1,10 @@
 import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
+import { ThemedStatusBar as StatusBar } from '@/components/themed-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-
-const colors = {
-  background: '#071628',
-  panel: '#0d2238',
-  border: 'rgba(99, 155, 194, 0.2)',
-  cyan: '#54d2ff',
-  text: '#edf7ff',
-  muted: '#8da5bd',
-  green: '#57dfa1',
-  amber: '#ffc16b',
-};
+import { useProfile } from '@/hooks/use-profile';
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 
 const icons = {
   wifi: { ios: 'wifi', android: 'wifi', web: 'wifi' },
@@ -89,6 +80,16 @@ function NetworkStatusBadge() {
 }
 
 export default function InicioScreen() {
+  useAppThemeMode();
+  const profile = useProfile();
+  const firstName = profile.name.trim().split(/\s+/)[0] || 'usuario';
+  const hour = new Date().getHours();
+  const greeting =
+    hour >= 5 && hour < 12
+      ? 'Buenos días'
+      : hour >= 12 && hour < 19
+        ? 'Buenas tardes'
+        : 'Buenas noches';
   const date = new Intl.DateTimeFormat('es-MX', {
     weekday: 'long',
     day: 'numeric',
@@ -105,7 +106,7 @@ export default function InicioScreen() {
         showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.greeting}>Buenos días, Alex</Text>
+            <Text style={styles.greeting}>{greeting}, {firstName}</Text>
             <Text style={styles.date}>{date}</Text>
           </View>
           <Pressable
@@ -271,7 +272,7 @@ export default function InicioScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -333,7 +334,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   networkOverlay: {
-    backgroundColor: 'rgba(7, 22, 40, 0.58)',
+    backgroundColor: colors.imageOverlay,
   },
   networkTop: {
     flexDirection: 'row',
@@ -623,4 +624,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.78,
   },
-});
+}));
