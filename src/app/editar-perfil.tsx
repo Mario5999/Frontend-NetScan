@@ -1,7 +1,7 @@
-import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
+import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import { SymbolView } from 'expo-symbols';
 import {
   Alert,
   Image,
@@ -15,8 +15,8 @@ import {
   View,
 } from 'react-native';
 
-import { themeColors as colors, createThemedStyles, useAppThemeMode } from '@/hooks/use-app-theme';
 import { updateProfile, useProfile } from '@/hooks/use-profile';
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 import { updatePerfil } from '@/services/backend';
 
 const icons = {
@@ -75,21 +75,17 @@ export default function EditarPerfilScreen() {
     }
 
     try {
-      const result = await updatePerfil(trimmedUsername, photoUri);
-      if (result.updated !== true) {
-        Alert.alert('No se pudo actualizar el perfil', 'Inténtalo de nuevo dentro de unos momentos.');
-        return;
-      }
-      updateProfile(result.profile);
+      await updatePerfil(trimmedUsername, photoUri);
     } catch (error) {
       Alert.alert(
-        'Error al guardar los cambios',
-        error instanceof Error ? error.message : 'Comprueba tu conexión e inténtalo nuevamente.',
+        'El backend no pudo persistir el perfil',
+        error instanceof Error ? error.message : 'No hay almacenamiento disponible.',
       );
       return;
     }
 
-    Alert.alert('Perfil actualizado', 'Tus cambios se guardaron correctamente.', [
+    updateProfile({ name: trimmedUsername, photoUri });
+    Alert.alert('Perfil actualizado', 'Tus cambios se guardaron en esta sesión.', [
       { text: 'Listo', onPress: () => router.back() },
     ]);
   };

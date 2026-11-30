@@ -1,25 +1,9 @@
-import { useNetworkAnalysis } from '@/contexts/network-analysis';
-import { themeColors as colors, createThemedStyles, useAppThemeMode } from '@/hooks/use-app-theme';
-import {
-  saveNetworkAnalysis,
-} from '@/services/backend';
-import {
-  analyzeWifiMeasurement,
-  calculateLocalChannelAnalysis,
-  createLocalWifiChannelCache,
-  type WifiAnalysisResult,
-} from '@/services/wifi-analysis';
-import {
-  collectWifiChannelScan,
-  getCurrentWifiConnection,
-  getWifiChannel,
-  requestWifiScanPermission,
-  type DetectedWifiNetwork,
-} from '@/services/wifi-scan';
+import { useState } from 'react';
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { useRef, useState } from 'react';
+import WifiManager from 'react-native-wifi-reborn';
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -27,7 +11,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import WifiManager from 'react-native-wifi-reborn';
+import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import {
+  analyzeWifiMeasurement,
+  type WifiAnalysisResult,
+} from '@/services/wifi-analysis';
 
 const icons = {
   wifi: { ios: 'wifi', android: 'wifi', web: 'wifi' },
@@ -43,16 +31,9 @@ const icons = {
     android: 'verified_user',
     web: 'verified_user',
   },
-  stop: { ios: 'stop.fill', android: 'stop', web: 'stop' },
 } as const;
 
 type IconName = keyof typeof icons;
-
-type LocalWifiDetails = {
-  ssid: string | null;
-  bssid: string | null;
-  security: string | null;
-};
 
 function Icon({
   name,
@@ -66,62 +47,17 @@ function Icon({
   return <SymbolView name={icons[name]} size={size} tintColor={color} />;
 }
 
-function getWifiAccessNotice(error: unknown): string | null {
-  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  if (message.includes('location service is turned off')) {
-    return 'Activa los servicios de ubicación para que Android permita leer los datos Wi-Fi.';
-  }
-  if (message.includes('location permission') || message.includes('access_fine_location')) {
-    return 'Permite el acceso a la ubicación para leer los datos Wi-Fi.';
-  }
-  return null;
-}
-
 export default function EscaneoScreen() {
   useAppThemeMode();
-  const {
-    isAnalysisRunning,
-    beginAnalysis,
-    completeAnalysis,
-    cancelAnalysis,
-    startDeviceScan,
-    stopDeviceScan,
-    isDeviceScanRunning,
-    deviceScanProgress,
-    deviceScanCompleted,
-    deviceScanError,
-    setLatestWifiChannelCache,
-    setDeviceSaveMessage,
-  } = useNetworkAnalysis();
   const [analysis, setAnalysis] = useState<WifiAnalysisResult | null>(null);
-  const [wifiDetails, setWifiDetails] = useState<LocalWifiDetails | null>(null);
   const [measurementNotice, setMeasurementNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [scanProgress, setScanProgress] = useState(0);
-  const [persistenceComplete, setPersistenceComplete] = useState(false);
-  const [scanPhase, setScanPhase] = useState('Preparando el escaneo Wi-Fi');
-  const analysisRunIdRef = useRef(0);
-  const saveAbortControllerRef = useRef<AbortController | null>(null);
-  const running = isAnalysisRunning || isDeviceScanRunning;
-  const deviceProgress = deviceScanCompleted || deviceScanError ? 100 : deviceScanProgress;
-  const overallProgress = running
-    ? Math.min(99, Math.round(scanProgress * 0.4 + deviceProgress * 0.5 + (persistenceComplete ? 10 : 0)))
-    : 100;
+  const [running, setRunning] = useState(false);
   const done = analysis !== null;
 
   const startScan = async () => {
-    if (!beginAnalysis()) return;
-    const runId = analysisRunIdRef.current + 1;
-    analysisRunIdRef.current = runId;
-    const isCurrentRun = () => analysisRunIdRef.current === runId;
-    let analysisSucceeded = false;
-    const startedAt = new Date().toISOString();
-    let deviceScanPromise: ReturnType<typeof startDeviceScan> | null = null;
-    setScanProgress(8);
-    setPersistenceComplete(false);
-    setScanPhase('Preparando el escaneo Wi-Fi');
+    setRunning(true);
     setAnalysis(null);
-    setWifiDetails(null);
     setMeasurementNotice(null);
     setErrorMessage(null);
 
@@ -130,66 +66,19 @@ export default function EscaneoScreen() {
         throw new Error('La lectura de señal está habilitada primero para Android.');
       }
 
-      deviceScanPromise = startDeviceScan();
-      setScanProgress(18);
-      setScanPhase('Solicitando permiso para detectar redes');
-      const permissionGranted = await requestWifiScanPermission();
-      if (!isCurrentRun()) return;
-      const unavailableMeasurements: string[] = [];
-      const unavailableWifiDetails: string[] = [];
-      const wifiAccessNotices: string[] = [];
-      let channelScan: Awaited<ReturnType<typeof collectWifiChannelScan>> | null = null;
-
-      if (permissionGranted) {
-        try {
-          setScanProgress(32);
-          setScanPhase('Escaneando redes Wi-Fi cercanas');
-          channelScan = await collectWifiChannelScan();
-          if (!isCurrentRun()) return;
-        } catch (error) {
-          if (!isCurrentRun()) return;
-          unavailableWifiDetails.push('las redes y canales cercanos');
-          const notice = getWifiAccessNotice(error);
-          if (notice) wifiAccessNotices.push(notice);
-        }
-      } else {
-        unavailableWifiDetails.push('las redes cercanas (permiso no concedido)');
-      }
-      setScanProgress(52);
-      setScanPhase(
-        channelScan ? 'Redes Wi-Fi detectadas' : 'Leyendo los datos disponibles de la conexión',
-      );
-
-      const currentConnection = channelScan
-        ? {
-            connected: channelScan.connected,
-            frequencyMhz: channelScan.currentFrequencyMhz,
-            bssid: channelScan.currentBssid,
-          }
-        : await getCurrentWifiConnection();
-      if (!isCurrentRun()) return;
-      const connected = currentConnection.connected;
-      setScanProgress(62);
-      setScanPhase('Midiendo frecuencia y señal de la conexión');
+      const connected = await WifiManager.connectionStatus();
       const measurement: {
         connected: boolean;
         signalDbm?: number;
         frequencyMhz?: number;
       } = { connected };
-      if (currentConnection.frequencyMhz !== null) {
-        measurement.frequencyMhz = currentConnection.frequencyMhz;
-      } else if (connected) {
-        unavailableMeasurements.push('la frecuencia');
-      }
+      const unavailableMeasurements: string[] = [];
 
       if (connected) {
-        const signal = await Promise.resolve()
-          .then(() => WifiManager.getCurrentSignalStrength())
-          .then(
-            (value) => ({ status: 'fulfilled' as const, value }),
-            (reason: unknown) => ({ status: 'rejected' as const, reason }),
-          );
-        if (!isCurrentRun()) return;
+        const [signal, frequency] = await Promise.allSettled([
+          WifiManager.getCurrentSignalStrength(),
+          WifiManager.getFrequency(),
+        ]);
 
         if (
           signal.status === 'fulfilled' &&
@@ -201,168 +90,35 @@ export default function EscaneoScreen() {
         } else {
           unavailableMeasurements.push('la intensidad de señal');
         }
-      }
 
-      let currentSsid: string | null = null;
-      if (connected && permissionGranted) {
-        try {
-          currentSsid = await WifiManager.getCurrentWifiSSID();
-          if (!isCurrentRun()) return;
-        } catch {
-          if (!isCurrentRun()) return;
-          unavailableWifiDetails.push('el nombre de la conexión actual');
+        if (
+          frequency.status === 'fulfilled' &&
+          Number.isInteger(frequency.value) &&
+          ((frequency.value >= 2400 && frequency.value <= 2500) ||
+            (frequency.value >= 4900 && frequency.value <= 7125))
+        ) {
+          measurement.frequencyMhz = frequency.value;
+        } else {
+          unavailableMeasurements.push('la frecuencia');
         }
       }
-      const currentNetwork = channelScan?.networks.find(
-        (network: DetectedWifiNetwork) =>
-          (currentConnection.bssid !== null && network.bssid === currentConnection.bssid) ||
-          (currentSsid !== null &&
-            network.ssid === currentSsid.replace(/^"(.*)"$/, '$1') &&
-            network.frequencyMhz === currentConnection.frequencyMhz),
-      );
-      const localWifiDetails: LocalWifiDetails = {
-        ssid: currentSsid?.replace(/^"(.*)"$/, '$1') ?? currentNetwork?.ssid ?? null,
-        bssid: currentConnection.bssid,
-        security: currentNetwork?.security ?? null,
-      };
-      if (connected && !localWifiDetails.ssid) {
-        unavailableWifiDetails.push('el nombre de la conexión actual');
-      }
-      if (connected && !localWifiDetails.security) {
-        unavailableWifiDetails.push('la seguridad de la conexión actual');
-      }
 
-      setScanProgress(82);
-      setScanPhase('Analizando la conexión y guardando el escaneo');
-      const result = analyzeWifiMeasurement(measurement);
-      const localChannelAnalysis = channelScan
-        ? calculateLocalChannelAnalysis(
-            channelScan.networks,
-            channelScan.currentBssid,
-            channelScan.currentFrequencyMhz,
-          )
-        : null;
-      const scanSavedAt = channelScan ? new Date().toISOString() : null;
-      const localCache = channelScan && scanSavedAt
-        ? {
-            ...createLocalWifiChannelCache(channelScan, scanSavedAt),
-            channelAnalysis: localChannelAnalysis,
-            localAnalysis: result,
-          }
-        : null;
-      setScanProgress(90);
-      setScanPhase('Análisis local completado; esperando el escaneo de dispositivos');
-      analysisSucceeded = true;
+      const result = await analyzeWifiMeasurement(measurement);
       setAnalysis(result);
-      setWifiDetails(localWifiDetails);
-
-      const deviceScan = deviceScanPromise
-        ? await deviceScanPromise
-        : { devices: [], errorMessage: 'No se inició el escaneo de dispositivos.' };
-      if (!isCurrentRun()) return;
-      const completedAt = new Date().toISOString();
-      const wifiStatus = channelScan ? 'completed' : 'partial';
-      const deviceStatus = deviceScan.errorMessage ? 'failed' : 'completed';
-      const status = wifiStatus === 'completed' && deviceStatus === 'completed'
-        ? 'completed'
-        : 'partial';
-      const wifiCapture = channelScan
-        ? {
-            source: 'android-wifi-scan' as const,
-            connected: channelScan.connected,
-            currentConnection: localCache?.currentConnection ?? null,
-            measurement,
-            networkCount: channelScan.networks.length,
-            networks: localCache?.networks ?? [],
-            channelAnalysis: localChannelAnalysis,
-            localAnalysis: result,
-          }
-        : {
-            source: 'android-wifi-measurement' as const,
-            connected: measurement.connected,
-            currentConnection: null,
-            measurement,
-            networkCount: 0,
-            networks: [],
-            channelAnalysis: null,
-            localAnalysis: result,
-          };
-
-      setScanPhase('Guardando los resultados del análisis...');
-      const saveAbortController = new AbortController();
-      saveAbortControllerRef.current = saveAbortController;
-      try {
-        await saveNetworkAnalysis({
-          startedAt,
-          completedAt,
-          status,
-          wifiStatus,
-          wifiCapture,
-          deviceScan: {
-            status: deviceStatus,
-            devices: deviceScan.devices,
-          },
-          errors: {
-            wifi: channelScan ? null : unavailableWifiDetails.join(', ') || 'No se obtuvo el escaneo de redes cercanas.',
-            devices: deviceScan.errorMessage,
-          },
-        }, saveAbortController.signal);
-        if (!isCurrentRun()) return;
-        setDeviceSaveMessage(
-          status === 'completed'
-            ? 'Análisis, redes y dispositivos guardados en tu cuenta.'
-            : 'Análisis parcial guardado en tu cuenta.',
-        );
-      } catch (error) {
-        if (!isCurrentRun()) return;
-        const detail = error instanceof Error ? error.message : 'error desconocido';
-        unavailableWifiDetails.push(`Sincronización pendiente con el servidor: ${detail}`);
-        setDeviceSaveMessage(`Análisis completado correctamente.
-          Los resultados permanecen disponibles en el dispositivo y
-          se sincronizarán cuando vuelva a haber conexión.: ${detail}`);
-      }
-      if (localCache) setLatestWifiChannelCache(localCache);
-      setPersistenceComplete(true);
-      setScanProgress(100);
-      setScanPhase('Escaneo completado');
-      const notices: string[] = [];
       if (unavailableMeasurements.length > 0) {
-        notices.push(`No fue posible obtener ${unavailableMeasurements.join(' ni ')}.`);
+        setMeasurementNotice(
+          `Análisis parcial: no fue posible obtener ${unavailableMeasurements.join(' ni ')} en este dispositivo.`,
+        );
       }
-      if (unavailableWifiDetails.length > 0) {
-        notices.push(`Datos Wi-Fi no disponibles: ${unavailableWifiDetails.join(', ')}.`);
-      }
-      notices.push(...wifiAccessNotices);
-      if (notices.length > 0) setMeasurementNotice(notices.join(' '));
     } catch (error) {
-      if (!isCurrentRun()) return;
       setErrorMessage(
         error instanceof Error
           ? error.message
           : 'No se pudo completar el análisis de la conexión Wi-Fi.',
       );
     } finally {
-      if (isCurrentRun()) {
-        saveAbortControllerRef.current = null;
-        completeAnalysis(analysisSucceeded);
-      }
+      setRunning(false);
     }
-  };
-
-  const cancelScan = () => {
-    if (!running) return;
-    analysisRunIdRef.current += 1;
-    saveAbortControllerRef.current?.abort();
-    saveAbortControllerRef.current = null;
-    stopDeviceScan();
-    cancelAnalysis();
-    setAnalysis(null);
-    setWifiDetails(null);
-    setPersistenceComplete(false);
-    setScanProgress(0);
-    setScanPhase('Análisis detenido');
-    setMeasurementNotice(null);
-    setErrorMessage('Análisis detenido. Se descartaron los resultados que aún no se habían enviado.');
   };
 
   const qualityLabels: Record<WifiAnalysisResult['signal']['quality'], string> = {
@@ -432,7 +188,7 @@ export default function EscaneoScreen() {
         <View style={styles.status}>
           <Text style={styles.statusTitle}>
             {running
-              ? 'Analizando la red local...'
+              ? 'Midiendo la conexión...'
               : analysis
                 ? analysis.connected
                   ? 'Análisis completado'
@@ -441,47 +197,19 @@ export default function EscaneoScreen() {
           </Text>
           <Text style={styles.statusDescription}>
             {running
-              ? 'El teléfono mide la conexión Wi-Fi y busca dispositivos en esta red local.'
+              ? 'Leyendo la señal y la frecuencia disponibles en este teléfono.'
               : analysis
                 ? analysis.connected
-                  ? 'Se recopilaron los datos disponibles de la conexión actual.'
-                  : 'No hay una conexión activa; se muestran los datos disponibles del escaneo cercano.'
-                : 'Se buscarán redes cercanas y datos de la conexión Wi-Fi actual.'}
+                  ? 'Se analizaron las mediciones disponibles de la conexión actual.'
+                  : 'Conéctate a una red Wi-Fi para poder analizarla.'
+                : 'Se analizará únicamente la conexión Wi-Fi actual de este teléfono.'}
           </Text>
         </View>
 
         {running ? (
           <View style={styles.progressCard}>
-            <View style={styles.progressMeta}>
-              <Text style={styles.progressPhase}>Progreso total · {scanPhase}</Text>
-              <Text style={styles.completionPercent}>{overallProgress}%</Text>
-            </View>
-            <View
-              accessibilityLabel={`Escaneo local al ${overallProgress} por ciento`}
-              style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.runningProgressFill,
-                  { width: `${overallProgress}%` as `${number}%` },
-                ]}
-              />
-            </View>
-          </View>
-        ) : null}
-
-        {analysis && !running ? (
-          <View style={styles.completionCard}>
-            <View style={styles.progressMeta}>
-              <Text style={styles.metricLabel}>
-                {analysis.connected ? 'Escaneo completado' : 'Lectura finalizada'}
-              </Text>
-              <Text style={styles.completionPercent}>100%</Text>
-            </View>
-            <View
-              accessibilityLabel="Escaneo completado al 100 por ciento"
-              style={styles.progressTrack}>
-              <View style={styles.progressFill} />
-            </View>
+            <ActivityIndicator size="small" color={colors.cyan} />
+            <Text style={styles.progressLabel}>Obteniendo y analizando mediciones...</Text>
           </View>
         ) : null}
 
@@ -493,60 +221,40 @@ export default function EscaneoScreen() {
               </View>
               <View style={styles.networkCopy}>
                 <Text style={styles.networkName}>
-                  {analysis.connected
-                    ? wifiDetails?.ssid ?? 'Conexión Wi-Fi actual'
-                    : 'Sin conexión Wi-Fi'}
+                  {analysis.connected ? 'Conexión Wi-Fi actual' : 'Sin conexión Wi-Fi'}
                 </Text>
                 <Text style={styles.networkSecurity}>
-                  {wifiDetails?.security ?? 'Seguridad no disponible'}
+                  Señal: {qualityLabels[analysis.signal.quality]} · Seguridad: no evaluada
                 </Text>
               </View>
-              {analysis.connected ? (
-                <View style={styles.qualityBadge}>
-                  <Text style={styles.qualityText}>{qualityLabels[analysis.signal.quality]}</Text>
-                </View>
-              ) : null}
             </View>
             <View style={styles.resultGrid}>
-              {[
-                { label: 'BSSID', value: wifiDetails?.bssid ?? 'No disponible' },
-                {
-                  label: 'Canal',
-                  value:
-                    analysis.frequencyMhz === null
-                      ? 'No disponible'
-                      : getWifiChannel(analysis.frequencyMhz)?.toString() ?? 'No disponible',
-                },
-                {
-                  label: 'Frecuencia',
-                  value:
-                    analysis.frequencyMhz === null
-                      ? 'No disponible'
-                      : `${analysis.band ?? 'Wi-Fi'} (${analysis.frequencyMhz} MHz)`,
-                },
-                {
-                  label: 'Señal',
-                  value: analysis.signal.dbm === null ? 'No disponible' : `${analysis.signal.dbm} dBm`,
-                },
-              ].map((metric) => (
-                <View key={metric.label} style={styles.resultMetric}>
-                  <Text style={styles.metricLabel}>{metric.label}</Text>
-                  <Text style={styles.metricValue}>{metric.value}</Text>
-                </View>
+              <View style={styles.resultMetric}>
+                <Text style={styles.metricLabel}>Frecuencia</Text>
+                <Text style={styles.metricValue}>
+                  {analysis.frequencyMhz === null
+                    ? 'No disponible'
+                    : `${analysis.band} (${analysis.frequencyMhz} MHz)`}
+                </Text>
+              </View>
+              <View style={styles.resultMetric}>
+                <Text style={styles.metricLabel}>Señal</Text>
+                <Text style={styles.metricValue}>
+                  {analysis.signal.dbm === null ? 'No disponible' : `${analysis.signal.dbm} dBm`}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.analysisNotes}>
+              <Text style={styles.analysisNote}>{analysis.security.message}</Text>
+              {measurementNotice ? (
+                <Text style={styles.analysisNote}>{measurementNotice}</Text>
+              ) : null}
+              {analysis.recommendations.map((recommendation) => (
+                <Text key={recommendation} style={styles.analysisNote}>
+                  - {recommendation}
+                </Text>
               ))}
             </View>
-            {measurementNotice || analysis.recommendations.length > 0 ? (
-              <View style={styles.analysisNotes}>
-                {measurementNotice ? (
-                  <Text style={styles.analysisNote}>{measurementNotice}</Text>
-                ) : null}
-                {analysis.recommendations.map((recommendation) => (
-                  <Text key={recommendation} style={styles.analysisNote}>
-                    - {recommendation}
-                  </Text>
-                ))}
-              </View>
-            ) : null}
           </View>
         ) : null}
 
@@ -565,31 +273,22 @@ export default function EscaneoScreen() {
             color={colors.background}
           />
           <Text style={styles.scanButtonText}>
-            {running ? 'Escaneando...' : done ? 'Analizar de nuevo' : 'Analizar red'}
+            {running ? 'Analizando...' : done ? 'Analizar de nuevo' : 'Analizar red'}
           </Text>
         </Pressable>
-
-        {running ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Detener análisis"
-            onPress={cancelScan}
-            style={({ pressed }) => [styles.cancelButton, pressed && styles.pressed]}>
-            <Icon name="stop" size={18} color={colors.red} />
-            <Text style={styles.cancelButtonText}>Detener análisis</Text>
-          </Pressable>
-        ) : null}
 
         {errorMessage ? (
           <View accessibilityRole="alert" style={styles.errorCard}>
             <Text style={styles.errorText}>{errorMessage}</Text>
           </View>
         ) : null}
-        {deviceScanError ? (
-          <View accessibilityRole="alert" style={styles.errorCard}>
-            <Text style={styles.errorText}>No se pudieron buscar dispositivos: {deviceScanError}</Text>
-          </View>
-        ) : null}
+
+        <View style={styles.privacyNote}>
+          <Icon name="shield" size={18} color={colors.green} />
+          <Text style={styles.privacyText}>
+            Solo se envían al backend conexión, señal y frecuencia; no el nombre ni identificadores de la red.
+          </Text>
+        </View>
       </ScrollView>
     </View>
   );
@@ -750,15 +449,12 @@ const styles = createThemedStyles(() => StyleSheet.create({
     textAlign: 'center',
   },
   progressCard: {
-    gap: 2,
-    padding: 14,
-    borderRadius: 18,
-    backgroundColor: colors.panel,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  completionCard: {
-    padding: 15,
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    padding: 16,
     borderRadius: 18,
     backgroundColor: colors.panel,
     borderWidth: 1,
@@ -770,33 +466,9 @@ const styles = createThemedStyles(() => StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 11,
   },
-  completionPercent: {
-    color: colors.cyan,
+  progressLabel: {
+    color: colors.muted,
     fontSize: 12,
-    fontWeight: '700',
-  },
-  progressPhase: {
-    flex: 1,
-    color: colors.text,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  progressTrack: {
-    height: 7,
-    overflow: 'hidden',
-    borderRadius: 4,
-    backgroundColor: 'rgba(84, 210, 255, 0.12)',
-  },
-  runningProgressFill: {
-    height: '100%',
-    borderRadius: 4,
-    backgroundColor: colors.cyan,
-  },
-  progressFill: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 4,
-    backgroundColor: colors.cyan,
   },
   resultCard: {
     padding: 16,
@@ -831,17 +503,6 @@ const styles = createThemedStyles(() => StyleSheet.create({
     color: colors.muted,
     fontSize: 11,
     marginTop: 4,
-  },
-  qualityBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 14,
-    backgroundColor: 'rgba(87, 223, 161, 0.1)',
-  },
-  qualityText: {
-    color: colors.green,
-    fontSize: 10,
-    fontWeight: '700',
   },
   resultGrid: {
     flexDirection: 'row',
@@ -891,23 +552,6 @@ const styles = createThemedStyles(() => StyleSheet.create({
   },
   scanButtonText: {
     color: colors.background,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  cancelButton: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
-    paddingHorizontal: 18,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 112, 112, 0.42)',
-    backgroundColor: 'rgba(255, 112, 112, 0.09)',
-  },
-  cancelButtonText: {
-    color: colors.red,
     fontSize: 14,
     fontWeight: '700',
   },

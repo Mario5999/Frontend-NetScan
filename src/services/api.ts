@@ -1,5 +1,3 @@
-import { clearAuthToken, getAuthToken } from './auth-session';
-
 export type ApiErrorPayload = {
   code?: string;
   message?: string;
@@ -35,16 +33,13 @@ export function getApiBaseUrl() {
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
-  auth: 'none' | 'optional' = 'optional',
 ): Promise<T> {
   const baseUrl = getApiBaseUrl();
-  const token = auth === 'none' ? null : await getAuthToken();
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
     headers: {
       Accept: 'application/json',
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init.headers,
     },
   });
@@ -52,9 +47,6 @@ export async function apiRequest<T>(
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const error = payload?.error as ApiErrorPayload | undefined;
-    if (response.status === 401 && error?.code === 'AUTH_REQUIRED') {
-      await clearAuthToken();
-    }
     throw new ApiError(
       error?.message || `La API respondió con estado ${response.status}.`,
       error?.code || 'API_ERROR',

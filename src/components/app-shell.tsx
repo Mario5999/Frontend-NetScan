@@ -1,15 +1,12 @@
-import { useEffect } from 'react';
 import { router, Stack, usePathname } from 'expo-router';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 
 import { useTheme } from '@/hooks/use-theme';
 import { createThemedStyles, themeColors as colors } from '@/hooks/use-app-theme';
-import { NetworkAnalysisProvider } from '@/contexts/network-analysis';
-import { clearProfile, useProfile } from '@/hooks/use-profile';
-import { initializeAuthSession, setAuthSessionEnding, useAuthSession } from '@/services/auth-session';
+import { useProfile } from '@/hooks/use-profile';
 
 const tabs = [
   {
@@ -52,7 +49,6 @@ const tabs = [
 ] as const;
 
 const hiddenTabRoutes = new Set([
-  '/',
   '/inicio-sesion',
   '/registro',
   '/terminos-condiciones',
@@ -62,23 +58,10 @@ const hiddenTabRoutes = new Set([
   '/contrasena-actualizada',
   '/alertas',
   '/historial-escaneos',
-  '/detalle-analisis',
   '/detalles-red',
   '/contrasena-privacidad',
   '/aviso-privacidad',
   '/editar-perfil',
-]);
-
-const publicRoutes = new Set([
-  '/',
-  '/inicio-sesion',
-  '/registro',
-  '/terminos-condiciones',
-  '/aviso-privacidad',
-  '/recuperar-contrasena',
-  '/generar-token',
-  '/nueva-contrasena',
-  '/contrasena-actualizada',
 ]);
 
 export default function AppShell() {
@@ -87,28 +70,7 @@ export default function AppShell() {
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
   const profile = useProfile();
-  const authSession = useAuthSession();
   const showTabs = !hiddenTabRoutes.has(pathname);
-
-  useEffect(() => {
-    initializeAuthSession().catch((error) => {
-      Alert.alert(
-        'No se pudo recuperar la sesión',
-        error instanceof Error ? error.message : 'Inicia sesión de nuevo.',
-      );
-    });
-  }, []);
-
-  useEffect(() => {
-    if (authSession.ready && !authSession.authenticated) {
-      clearProfile();
-    }
-    if (authSession.ready && !authSession.authenticated && !publicRoutes.has(pathname)) {
-      router.dismissAll();
-      router.replace('/inicio-sesion');
-      setAuthSessionEnding(false);
-    }
-  }, [authSession, pathname]);
 
   return (
     <SafeAreaView
@@ -118,15 +80,13 @@ export default function AppShell() {
         { backgroundColor: theme.background },
       ]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <NetworkAnalysisProvider>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: theme.background },
-          }}
-        />
-      </NetworkAnalysisProvider>
-      {showTabs && !authSession.endingSession && (
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: theme.background },
+        }}
+      />
+      {showTabs && (
         <View
           accessibilityRole="tablist"
           style={[
@@ -180,14 +140,6 @@ export default function AppShell() {
           })}
         </View>
       )}
-      {authSession.endingSession && pathname !== '/inicio-sesion' ? (
-        <View
-          accessibilityViewIsModal
-          style={[styles.sessionEndingOverlay, { backgroundColor: theme.background }]}>
-          <ActivityIndicator color={colors.cyan} size="large" />
-          <Text style={styles.sessionEndingText}>Cerrando sesión...</Text>
-        </View>
-      ) : null}
     </SafeAreaView>
   );
 }
@@ -232,18 +184,6 @@ const styles = createThemedStyles(() =>
     tabLabel: {
       fontSize: 9,
       fontWeight: '600',
-    },
-    sessionEndingOverlay: {
-      ...StyleSheet.absoluteFill,
-      zIndex: 10,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 16,
-    },
-    sessionEndingText: {
-      color: colors.text,
-      fontSize: 20,
-      fontWeight: '700',
     },
   }),
 );

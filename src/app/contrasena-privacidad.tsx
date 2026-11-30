@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 import { deleteCuenta } from '@/services/backend';
-import { useProfile } from '@/hooks/use-profile';
 
 const icons = {
   back: { ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' },
@@ -100,7 +99,6 @@ function MenuRow({
 
 export default function SeguridadPrivacidadScreen() {
   useAppThemeMode();
-  const profile = useProfile();
   const [isDeleteModalVisible, setDeleteModalVisible] = useState(false);
 
   const confirmUnavailableDeletion = async () => {
@@ -152,12 +150,7 @@ export default function SeguridadPrivacidadScreen() {
           <AccordionSection title="Contraseña">
             <MenuRow
               icon="lock"
-              onPress={() =>
-                router.push({
-                  pathname: '/recuperar-contrasena',
-                  params: profile.email ? { email: profile.email } : undefined,
-                })
-              }
+              onPress={() => router.push('/generar-token')}
               title="Cambiar contraseña"
             />
           </AccordionSection>

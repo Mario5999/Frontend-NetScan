@@ -24,9 +24,7 @@ module.exports = function withLocalApiHttp(config) {
     const apiUrl = process.env.EXPO_PUBLIC_API_URL;
     const allowLocalHttp = process.env.EXPO_PUBLIC_ALLOW_LOCAL_HTTP === 'true';
 
-    // EAS preview builds use NODE_ENV=production too. The explicit flag and
-    // private IPv4 check keep this opt-in limited to local development APIs.
-    if (allowLocalHttp && apiUrl) {
+    if (allowLocalHttp && process.env.NODE_ENV !== 'production' && apiUrl) {
       const url = new URL(apiUrl);
       if (url.protocol === 'http:' && isPrivateIpv4(url.hostname)) {
         modConfig.modResults.manifest.application[0].$[

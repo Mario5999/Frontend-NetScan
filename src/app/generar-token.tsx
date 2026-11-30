@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 import { useLocalSearchParams } from 'expo-router';
 import { Alert } from 'react-native';
-import { generarTokenRecuperacion } from '@/services/backend';
+import { solicitarRecuperacion } from '@/services/backend';
 
 function InfoRow({
   icon,
@@ -46,7 +46,7 @@ export default function GenerarTokenScreen() {
       return;
     }
     try {
-      const response = await generarTokenRecuperacion(email);
+      const response = await solicitarRecuperacion(email);
       router.push({ pathname: '/nueva-contrasena', params: { token: response.token } });
     } catch (error) {
       Alert.alert('No se pudo generar el token', error instanceof Error ? error.message : 'Intenta nuevamente.');

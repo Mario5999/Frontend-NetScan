@@ -27,8 +27,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 import { Alert } from 'react-native';
 import { login } from '@/services/backend';
-import { setAuthToken } from '@/services/auth-session';
-import { updateProfile } from '@/hooks/use-profile';
 
 const gridSize = 24;
 
@@ -68,17 +66,7 @@ export default function InicioSesionScreen() {
 
   const handleLogin = async () => {
     try {
-      const result = await login(email.trim(), password);
-      if (result.authenticated !== true || !result.token || !result.profile) {
-        Alert.alert(
-          'No se pudo iniciar sesión',
-          'El backend no confirmó la autenticación. Verifica las credenciales e inténtalo de nuevo.',
-        );
-        return;
-      }
-
-      await setAuthToken(result.token);
-      updateProfile(result.profile);
+      await login(email, password);
       router.replace('/inicio');
     } catch (error) {
       Alert.alert('No se pudo iniciar sesión', error instanceof Error ? error.message : 'Verifica la conexión.');
