@@ -1,25 +1,64 @@
-import { router } from 'expo-router';
+import { themeColors as colors, createThemedStyles, useAppThemeMode } from '@/hooks/use-app-theme';
+import { getRedDetalles, type WifiChannelCache } from '@/services/backend';
+import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
-import { useEffect, useState } from 'react';
-import { getRedDetalles } from '@/services/backend';
-
-const networkDetails = [
-  { label: 'SSID', value: 'Casa_5G' },
-  { label: 'BSSID', value: 'A4:2B:8C:91:07:FE' },
-  { label: 'Frecuencia', value: '5 GHz' },
-  { label: 'Canal', value: '6' },
-  { label: 'Seguridad', value: 'WPA3 Personal', secure: true },
-  { label: 'Intensidad', value: '-42 dBm' },
-] as const;
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 export default function DetallesRedScreen() {
   useAppThemeMode();
-  const [details, setDetails] = useState<any>(null);
-  useEffect(() => {
-    getRedDetalles().then(setDetails).catch(() => undefined);
-  }, []);
+  const [snapshot, setSnapshot] = useState<WifiChannelCache | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getRedDetalles()
+        .then((result) => {
+          if (!active) return;
+          setSnapshot(result);
+          setErrorMessage(null);
+        })
+        .catch((error: unknown) => {
+          if (active) {
+            setErrorMessage(
+              error instanceof Error ? error.message : 'No se pudieron cargar los detalles.',
+            );
+          }
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+  const currentBssid = snapshot?.currentConnection?.bssid ?? null;
+  const currentNetwork =
+    currentBssid === null
+      ? null
+      : snapshot?.networks.find((network) => network.bssid === currentBssid) ?? null;
+  const signalDbm = currentNetwork?.signalDbm ?? null;
+  const networkDetails = [
+    { label: 'SSID', value: currentNetwork?.ssid ?? 'No disponible' },
+    { label: 'BSSID', value: currentBssid ?? 'No disponible' },
+    {
+      label: 'Frecuencia',
+      value:
+        snapshot?.currentConnection?.frequencyMhz === null ||
+        snapshot?.currentConnection?.frequencyMhz === undefined
+          ? 'No disponible'
+          : `${snapshot.currentConnection.band ?? 'Wi-Fi'} (${snapshot.currentConnection.frequencyMhz} MHz)`,
+    },
+    {
+      label: 'Canal',
+      value: snapshot?.currentConnection?.channel?.toString() ?? 'No disponible',
+    },
+    { label: 'Seguridad', value: currentNetwork?.security ?? 'No disponible' },
+    { label: 'Intensidad', value: signalDbm === null ? 'No disponible' : `${signalDbm} dBm` },
+  ];
   return (
     <View style={styles.screen}>
       <View pointerEvents="none" style={styles.backgroundGrid}>
@@ -56,6 +95,18 @@ export default function DetallesRedScreen() {
           </View>
         </View>
 
+        {errorMessage ? (
+          <View accessibilityRole="alert" style={styles.securityNote}>
+            <Text style={styles.securityDescription}>{errorMessage}</Text>
+          </View>
+        ) : null}
+        {loading && !snapshot ? (
+          <View style={styles.securityNote}>
+            <ActivityIndicator size="small" color={colors.cyan} />
+            <Text style={styles.securityDescription}>Cargando último escaneo...</Text>
+          </View>
+        ) : null}
+
         <View style={styles.networkHero}>
           <View style={styles.wifiIcon}>
             <SymbolView
@@ -64,22 +115,41 @@ export default function DetallesRedScreen() {
               tintColor={colors.cyan}
             />
           </View>
-          <Text style={styles.networkName}>{details?.connection?.ssid ?? 'Casa_5G'}</Text>
-          <View style={styles.connectionBadge}>
-            <View style={styles.connectionDot} />
-            <Text style={styles.connectionText}>Conexión excelente</Text>
-          </View>
+          <Text style={styles.networkName}>
+            {currentNetwork?.ssid ??
+              (snapshot?.connected
+                ? 'SSID no disponible'
+                : snapshot?.savedAt
+                  ? 'Sin conexión Wi-Fi'
+                  : 'Sin escaneo guardado')}
+          </Text>
+          {snapshot?.savedAt ? (
+            <View
+              style={[
+                styles.connectionBadge,
+                !snapshot.connected && styles.connectionBadgeInactive,
+              ]}>
+              <View
+                style={[
+                  styles.connectionDot,
+                  !snapshot.connected && styles.connectionDotInactive,
+                ]}
+              />
+              <Text
+                style={[
+                  styles.connectionText,
+                  !snapshot.connected && styles.connectionTextInactive,
+                ]}>
+                {snapshot.connected ? 'Conectada' : 'Sin conexión'}
+              </Text>
+            </View>
+          ) : null}
 
           <View style={styles.signalSection}>
-            <View style={styles.signalBars} accessibilityLabel="Señal excelente">
-              {[0, 1, 2, 3].map((bar) => (
-                <View
-                  key={bar}
-                  style={[styles.signalBar, { height: 9 + bar * 6 }]}
-                />
-              ))}
-            </View>
-            <Text style={styles.signalValue}>-42 dBm</Text>
+            <Text style={styles.signalLabel}>Señal recibida</Text>
+            <Text style={styles.signalValue}>
+              {signalDbm === null ? 'No disponible' : `${signalDbm} dBm`}
+            </Text>
           </View>
         </View>
 
@@ -90,20 +160,7 @@ export default function DetallesRedScreen() {
               <View style={styles.detailRow}>
                 <Text style={styles.detailLabel}>{detail.label}</Text>
                 <View style={styles.detailValueContainer}>
-                  {'secure' in detail && detail.secure ? (
-                    <SymbolView
-                      name={{
-                        ios: 'checkmark.shield',
-                        android: 'verified_user',
-                        web: 'verified_user',
-                      }}
-                      size={16}
-                      tintColor={colors.green}
-                    />
-                  ) : null}
-                  <Text style={[styles.detailValue, 'secure' in detail && detail.secure && styles.secureValue]}>
-                    {detail.value}
-                  </Text>
+                  <Text style={styles.detailValue}>{detail.value}</Text>
                 </View>
               </View>
             </View>
@@ -113,15 +170,19 @@ export default function DetallesRedScreen() {
         <View style={styles.securityNote}>
           <View style={styles.securityIcon}>
             <SymbolView
-              name={{ ios: 'checkmark.shield', android: 'verified_user', web: 'verified_user' }}
+              name={{ ios: 'info.circle', android: 'info', web: 'info' }}
               size={20}
-              tintColor={colors.green}
+              tintColor={colors.cyan}
             />
           </View>
           <View style={styles.securityCopy}>
-            <Text style={styles.securityTitle}>Esta red está protegida</Text>
+            <Text style={styles.securityTitle}>
+              {currentNetwork?.security ? 'Cifrado detectado' : 'Seguridad no disponible'}
+            </Text>
             <Text style={styles.securityDescription}>
-              WPA3 ofrece el nivel de seguridad más avanzado para redes domésticas.
+              {currentNetwork?.security
+                ? `${currentNetwork.security}. Este dato no constituye una auditoría de seguridad ni detecta todos los riesgos.`
+                : 'Android no proporcionó información de cifrado para el punto de acceso actual.'}
             </Text>
           </View>
         </View>
@@ -131,11 +192,15 @@ export default function DetallesRedScreen() {
           onPress={() => router.navigate('/canales')}
           style={({ pressed }) => [styles.channelsButton, pressed && styles.pressed]}>
           <SymbolView
-            name={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }}
-            size={18}
+            name={{
+              ios: 'antenna.radiowaves.left.and.right',
+              android: 'cell_tower',
+              web: 'cell_tower',
+            }}
+            size={22}
             tintColor={colors.cyan}
           />
-          <Text style={styles.channelsButtonText}>Cómo cambiar el canal</Text>
+          <Text style={styles.channelsButtonText}>Descubre el mejor canal para tu red</Text>
           <SymbolView
             name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
             size={16}
@@ -246,38 +311,40 @@ const styles = createThemedStyles(() => StyleSheet.create({
     borderRadius: 14,
     backgroundColor: 'rgba(87, 223, 161, 0.1)',
   },
+  connectionBadgeInactive: {
+    backgroundColor: 'rgba(255, 193, 107, 0.1)',
+  },
   connectionDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
     backgroundColor: colors.green,
   },
+  connectionDotInactive: {
+    backgroundColor: colors.amber,
+  },
   connectionText: {
     color: colors.green,
     fontSize: 9,
     fontWeight: '600',
   },
+  connectionTextInactive: {
+    color: colors.amber,
+  },
   signalSection: {
     width: '100%',
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'center',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 10,
     paddingTop: 17,
     marginTop: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
-  signalBars: {
-    height: 22,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 4,
-  },
-  signalBar: {
-    width: 6,
-    borderRadius: 3,
-    backgroundColor: colors.green,
+  signalLabel: {
+    color: colors.muted,
+    fontSize: 11,
   },
   signalValue: {
     color: colors.text,
@@ -317,9 +384,6 @@ const styles = createThemedStyles(() => StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
   },
-  secureValue: {
-    color: colors.green,
-  },
   securityNote: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -327,8 +391,8 @@ const styles = createThemedStyles(() => StyleSheet.create({
     padding: 15,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(87, 223, 161, 0.19)',
-    backgroundColor: 'rgba(87, 223, 161, 0.055)',
+    borderColor: 'rgba(84, 210, 255, 0.19)',
+    backgroundColor: 'rgba(84, 210, 255, 0.055)',
   },
   securityIcon: {
     width: 38,
@@ -336,7 +400,7 @@ const styles = createThemedStyles(() => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 13,
-    backgroundColor: 'rgba(87, 223, 161, 0.1)',
+    backgroundColor: 'rgba(84, 210, 255, 0.1)',
   },
   securityCopy: {
     flex: 1,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Pressable,
@@ -11,10 +12,12 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useProfile } from '@/hooks/use-profile';
+import { clearProfile, updateProfile, useProfile } from '@/hooks/use-profile';
 import { setAppThemeMode, useAppThemeMode, createThemedStyles, themeColors as colors } from '@/hooks/use-app-theme';
-import { getPerfil, updatePreferencias } from '@/services/backend';
-import { updateProfile } from '@/hooks/use-profile';
+import { closeSession, getPerfil } from '@/services/backend';
+import { getLocalPreferences, saveLocalPreferences } from '@/services/preferences-store';
+import { ApiError } from '@/services/api';
+import { clearAuthToken, setAuthSessionEnding } from '@/services/auth-session';
 
 const icons = {
   person: { ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' },
@@ -71,19 +74,40 @@ function SettingRow({
 }
 
 export default function PerfilScreen() {
-  const [notifications, setNotifications] = useState(true);
+  const [notifications, setNotifications] = useState(false);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const darkMode = useAppThemeMode() === 'dark';
   const profile = useProfile();
   useEffect(() => {
-    getPerfil()
-      .then((data) => {
-        setNotifications(data.preferences?.notifications ?? true);
-        updateProfile({
-          name: [data.profile?.firstName, data.profile?.lastName].filter(Boolean).join(' ') || profile.name,
-          photoUri: profile.photoUri,
-        });
-      })
-      .catch(() => undefined);
+    let active = true;
+    void (async () => {
+      try {
+        const [data, preferences] = await Promise.all([
+          getPerfil(),
+          getLocalPreferences().catch(() => ({ darkMode: true, notifications: true })),
+        ]);
+        if (!active) return;
+        setNotifications(preferences.notifications);
+        setAppThemeMode(preferences.darkMode ? 'dark' : 'light');
+        updateProfile(data.profile);
+      } catch (error) {
+        if (!active) return;
+        if (error instanceof ApiError && error.code === 'AUTH_REQUIRED') {
+          router.replace('/inicio-sesion');
+          return;
+        }
+        Alert.alert(
+          'No se pudo cargar el perfil',
+          error instanceof Error ? error.message : 'Verifica la conexión con el backend.',
+        );
+      } finally {
+        if (active) setProfileLoaded(true);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, []);
   const initials =
     profile.name
@@ -94,15 +118,63 @@ export default function PerfilScreen() {
       .join('')
       .toUpperCase() || 'U';
 
+  const signOut = async () => {
+    setAuthSessionEnding(true);
+    let revokeError: unknown;
+    try {
+      const result = await closeSession();
+      if (result.closed !== true) throw new Error('El backend no confirmó el cierre de sesión.');
+    } catch (error) {
+      revokeError = error;
+    }
+
+    try {
+      await clearAuthToken();
+    } catch (error) {
+      setAuthSessionEnding(false);
+      Alert.alert(
+        'No se pudo cerrar la sesión',
+        error instanceof Error ? error.message : 'No se pudo borrar el token del dispositivo.',
+      );
+      return;
+    }
+
+    clearProfile();
+    router.dismissAll();
+    router.replace('/inicio-sesion');
+    setAuthSessionEnding(false);
+    if (revokeError) {
+      Alert.alert(
+        'Sesión cerrada en este dispositivo',
+        `No se pudo invalidar la sesión en el backend: ${
+          revokeError instanceof Error ? revokeError.message : 'error de conexión'
+        }`,
+      );
+    }
+  };
+
   const confirmLogout = () => {
     Alert.alert('Cerrar sesión', '¿Quieres salir de tu cuenta?', [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Cerrar sesión',
         style: 'destructive',
-        onPress: () => router.replace('/inicio-sesion'),
+        onPress: () => void signOut(),
       },
     ]);
+  };
+
+  const savePreferences = async (nextDarkMode: boolean, nextNotifications: boolean) => {
+    try {
+      await saveLocalPreferences({ darkMode: nextDarkMode, notifications: nextNotifications });
+    } catch (error) {
+      Alert.alert(
+        'No se pudieron guardar los ajustes en este dispositivo',
+        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
+      );
+      return false;
+    }
+    return true;
   };
 
   return (
@@ -137,6 +209,13 @@ export default function PerfilScreen() {
           </View>
         </View>
 
+        {!profileLoaded ? (
+          <View style={styles.loadingState}>
+            <ActivityIndicator color={colors.cyan} />
+            <Text style={styles.loadingText}>Cargando perfil...</Text>
+          </View>
+        ) : (
+          <>
         <View style={styles.profileCard}>
           <View style={styles.avatar}>
             {profile.photoUri ? (
@@ -175,8 +254,11 @@ export default function PerfilScreen() {
               <Switch
                 accessibilityLabel="Cambiar modo oscuro"
                 onValueChange={(enabled) => {
+                  const previousMode = darkMode;
                   setAppThemeMode(enabled ? 'dark' : 'light');
-                  updatePreferencias(enabled, notifications).catch(() => undefined);
+                  void savePreferences(enabled, notifications).then((saved) => {
+                    if (!saved) setAppThemeMode(previousMode ? 'dark' : 'light');
+                  });
                 }}
                 thumbColor="#ffffff"
                 trackColor={{
@@ -200,8 +282,11 @@ export default function PerfilScreen() {
               <Switch
                 accessibilityLabel="Cambiar notificaciones"
                 onValueChange={(enabled) => {
+                  const previousNotifications = notifications;
                   setNotifications(enabled);
-                  updatePreferencias(darkMode, enabled).catch(() => undefined);
+                  void savePreferences(darkMode, enabled).then((saved) => {
+                    if (!saved) setNotifications(previousNotifications);
+                  });
                 }}
                 thumbColor="#ffffff"
                 trackColor={{
@@ -218,7 +303,7 @@ export default function PerfilScreen() {
           <Text style={styles.sectionLabel}>SEGURIDAD Y DATOS</Text>
           <View style={styles.settingsCard}>
             <SettingRow
-              description="8 análisis guardados"
+              description="Escaneos disponibles en el historial"
               icon="history"
               onPress={() => router.navigate('/historial-escaneos')}
               title="Historial de escaneos"
@@ -242,6 +327,8 @@ export default function PerfilScreen() {
         </Pressable>
 
         <Text style={styles.version}>NetScan Optimizer · Versión 1.0.0</Text>
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -280,6 +367,16 @@ const styles = createThemedStyles(() => StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 28,
     gap: 20,
+  },
+  loadingState: {
+    minHeight: 180,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  loadingText: {
+    color: colors.muted,
+    fontSize: 11,
   },
   header: {
     flexDirection: 'row',

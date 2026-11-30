@@ -1,9 +1,9 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { getHistorial } from '@/services/backend';
+import { themeColors as colors, createThemedStyles, useAppThemeMode } from '@/hooks/use-app-theme';
+import { getHistorial, type WifiScanHistory } from '@/services/backend';
+import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 const icons = {
   back: { ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' },
@@ -31,19 +31,48 @@ function Icon({
   return <SymbolView name={icons[name]} size={size} tintColor={color} />;
 }
 
-const scanHistory = [
-  { date: 'Hoy, 10:42', channel: 'Canal 6', devices: '12 dispositivos', status: 'Segura', warning: false },
-  { date: '22 jun, 18:20', channel: 'Canal 6', devices: '11 dispositivos', status: 'Segura', warning: false },
-  { date: '18 jun, 09:15', channel: 'Canal 11', devices: '10 dispositivos', status: 'Riesgo medio', warning: true },
-  { date: '12 jun, 21:30', channel: 'Canal 6', devices: '9 dispositivos', status: 'Segura', warning: false },
-] as const;
+function formatSavedAt(savedAt: string): string {
+  const date = new Date(savedAt);
+  if (Number.isNaN(date.getTime())) return 'Fecha no disponible';
+  return new Intl.DateTimeFormat('es-MX', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
 
 export default function HistorialEscaneosScreen() {
   useAppThemeMode();
-  const [data, setData] = useState<any>(null);
-  useEffect(() => {
-    getHistorial().then(setData).catch(() => undefined);
-  }, []);
+  const [data, setData] = useState<WifiScanHistory | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getHistorial()
+        .then((result) => {
+          if (!active) return;
+          setData(result);
+          setErrorMessage(null);
+        })
+        .catch((error: unknown) => {
+          if (active) {
+            setErrorMessage(
+              error instanceof Error ? error.message : 'No se pudo cargar el último escaneo.',
+            );
+          }
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
   return (
     <View style={styles.screen}>
       <View pointerEvents="none" style={styles.backgroundGrid}>
@@ -71,7 +100,9 @@ export default function HistorialEscaneosScreen() {
             <Icon name="back" color={colors.cyan} />
           </Pressable>
           <View style={styles.headerCopy}>
-            <Text style={styles.eyebrow}>{data?.savedScanCount ?? 8} ESCANEOS GUARDADOS</Text>
+            <Text style={styles.eyebrow}>
+              {data?.savedAnalysisCount ?? data?.savedScanCount ?? 0} ANALISIS GUARDADOS
+            </Text>
             <Text style={styles.title}>Historial</Text>
           </View>
         </View>
@@ -79,71 +110,111 @@ export default function HistorialEscaneosScreen() {
         <View style={styles.scoreCard}>
           <View style={styles.scoreRing}>
             <View style={styles.scoreInner}>
-              <Text style={styles.scoreValue}>{data?.networkScore ?? 94}</Text>
-              <Text style={styles.scoreMax}>/100</Text>
+              <Text style={styles.scoreValue}>
+                {data?.savedAnalysisCount ?? data?.savedScanCount ?? 0}
+              </Text>
             </View>
           </View>
           <View style={styles.scoreCopy}>
             <View style={styles.goodBadge}>
-              <Text style={styles.goodBadgeText}>Excelente</Text>
+              <Text style={styles.goodBadgeText}>Último escaneo</Text>
             </View>
-            <Text style={styles.scoreTitle}>Tu red se mantiene estable</Text>
-            <View style={styles.scoreTrend}>
-              <Icon name="chart" size={14} color={colors.green} />
-              <Text style={styles.scoreTrendText}>+6 puntos este mes</Text>
-            </View>
+            <Text style={styles.scoreTitle}>
+              {data?.scans[0] ? 'Analisis guardado' : 'Todavía no hay capturas'}
+            </Text>
+            <Text style={styles.scoreDescription}>Se muestran los analisis mas recientes de esta cuenta.</Text>
           </View>
         </View>
+
+        {errorMessage ? (
+          <View accessibilityRole="alert" style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No se pudo cargar el historial</Text>
+            <Text style={styles.emptyDescription}>{errorMessage}</Text>
+          </View>
+        ) : null}
+        {loading && !data ? (
+          <View style={styles.emptyState}>
+            <ActivityIndicator size="large" color={colors.cyan} />
+            <Text style={styles.emptyTitle}>Cargando escaneos guardados...</Text>
+          </View>
+        ) : null}
 
         <View style={styles.sectionHeader}>
           <View>
             <Text style={styles.sectionTitle}>Actividad reciente</Text>
-            <Text style={styles.sectionSubtitle}>Últimos análisis de tu red</Text>
+            <Text style={styles.sectionSubtitle}>Analisis guardados en tu cuenta</Text>
           </View>
         </View>
 
         <View style={styles.timeline}>
-          {scanHistory.map((scan, index) => (
-            <View key={scan.date} style={styles.historyRow}>
+          {(data?.scans ?? []).map((scan, index) => (
+            <View key={scan.id} style={styles.historyRow}>
               <View style={styles.timelineTrack}>
-                <View
-                  style={[
-                    styles.timelineDot,
-                    scan.warning && styles.timelineDotWarning,
-                  ]}>
-                  <Icon
-                    name={scan.warning ? 'warning' : 'check'}
-                    size={14}
-                    color={scan.warning ? colors.yellow : colors.green}
-                  />
+                <View style={styles.timelineDot}>
+                  <Icon name="check" size={14} color={colors.green} />
                 </View>
-                {index < scanHistory.length - 1 ? <View style={styles.timelineLine} /> : null}
+                {index < (data?.scans.length ?? 0) - 1 ? (
+                  <View style={styles.timelineLine} />
+                ) : null}
               </View>
-              <View style={styles.historyCard}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Ver detalle del análisis del ${formatSavedAt(scan.savedAt)}`}
+                accessibilityState={{ disabled: scan.status === 'legacy' }}
+                disabled={scan.status === 'legacy'}
+                onPress={() =>
+                  router.push({
+                    pathname: '/detalle-analisis',
+                    params: { analysisId: scan.id },
+                  })
+                }
+                style={({ pressed }) => [styles.historyCard, pressed && styles.pressed]}>
                 <View style={styles.historyMain}>
-                  <Text style={styles.historyDate}>{scan.date}</Text>
+                  <Text style={styles.historyDate}>{formatSavedAt(scan.savedAt)}</Text>
                   <Text style={styles.historyDetails}>
-                    {scan.channel} · {scan.devices}
+                    {scan.recommendedChannel === null
+                      ? 'Canal recomendado: no disponible'
+                      : `Canal recomendado: ${scan.recommendedChannel}`}
+                    {' · '}{scan.deviceCount} dispositivos{' · '}{scan.networkCount} redes WiFi
+                  </Text>
+                  {scan.devices.slice(0, 2).map((device) => (
+                    <Text key={`${scan.id}-${device.ip}`} style={styles.historyDetails}>
+                      • {device.ip}{device.ports.length > 0 ? ` (puertos ${device.ports.join(', ')})` : ''}
+                    </Text>
+                  ))}
+                </View>
+                <View style={styles.statusBadge}>
+                  <Text style={styles.statusText}>
+                    {scan.status === 'completed'
+                      ? 'Completo'
+                      : scan.status === 'legacy'
+                        ? 'Anterior'
+                        : scan.status === 'failed'
+                          ? 'Fallido'
+                          : 'Parcial'}
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.statusBadge,
-                    scan.warning && styles.statusBadgeWarning,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.statusText,
-                      scan.warning && styles.statusTextWarning,
-                    ]}>
-                    {scan.status}
-                  </Text>
-                </View>
-                <Icon name="chevron" size={16} color={colors.muted} />
-              </View>
+                {scan.status !== 'legacy' ? (
+                  <Icon name="chevron" size={16} color={colors.muted} />
+                ) : null}
+              </Pressable>
             </View>
           ))}
         </View>
+        {!loading && !errorMessage && data?.scans.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No hay escaneos guardados</Text>
+            <Text style={styles.emptyDescription}>
+              Inicia un análisis desde Android para guardar una captura real.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.navigate('/escaneo')}
+              style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}>
+              <Text style={styles.retryText}>Analizar red</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -231,8 +302,8 @@ const styles = createThemedStyles(() => StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 47,
     borderWidth: 4,
-    borderColor: colors.green,
-    backgroundColor: 'rgba(87, 223, 161, 0.07)',
+    borderColor: colors.cyan,
+    backgroundColor: 'rgba(84, 210, 255, 0.07)',
   },
   scoreInner: {
     flexDirection: 'row',
@@ -243,11 +314,6 @@ const styles = createThemedStyles(() => StyleSheet.create({
     fontSize: 27,
     fontWeight: '800',
   },
-  scoreMax: {
-    color: colors.muted,
-    fontSize: 10,
-    fontWeight: '600',
-  },
   scoreCopy: {
     flex: 1,
     gap: 7,
@@ -257,10 +323,10 @@ const styles = createThemedStyles(() => StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 12,
-    backgroundColor: 'rgba(87, 223, 161, 0.11)',
+    backgroundColor: 'rgba(84, 210, 255, 0.11)',
   },
   goodBadgeText: {
-    color: colors.green,
+    color: colors.cyan,
     fontSize: 9,
     fontWeight: '700',
   },
@@ -270,15 +336,10 @@ const styles = createThemedStyles(() => StyleSheet.create({
     lineHeight: 18,
     fontWeight: '700',
   },
-  scoreTrend: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  scoreTrendText: {
-    color: colors.green,
+  scoreDescription: {
+    color: colors.muted,
     fontSize: 10,
-    fontWeight: '600',
+    lineHeight: 15,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -297,6 +358,41 @@ const styles = createThemedStyles(() => StyleSheet.create({
   },
   timeline: {
     gap: 0,
+  },
+  emptyState: {
+    alignItems: 'center',
+    gap: 10,
+    padding: 20,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.panel,
+  },
+  emptyTitle: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  emptyDescription: {
+    color: colors.muted,
+    fontSize: 11,
+    lineHeight: 17,
+    textAlign: 'center',
+  },
+  retryButton: {
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    borderRadius: 14,
+    backgroundColor: colors.cyan,
+    marginTop: 4,
+  },
+  retryText: {
+    color: colors.background,
+    fontSize: 12,
+    fontWeight: '700',
   },
   historyRow: {
     minHeight: 83,

@@ -1,12 +1,15 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { ThemedStatusBar as StatusBar } from '@/components/themed-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { Image } from 'expo-image';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useProfile } from '@/hooks/use-profile';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { getInicio } from '@/services/backend';
+import type { WifiChannelCache } from '@/services/backend';
+import { useNetworkAnalysis } from '@/contexts/network-analysis';
+import { preferNewestWifiCache } from '@/services/wifi-analysis';
 
 const icons = {
   wifi: { ios: 'wifi', android: 'wifi', web: 'wifi' },
@@ -72,22 +75,78 @@ function SectionHeading({
   );
 }
 
-function NetworkStatusBadge() {
+function NetworkStatusBadge({ connected }: { connected: boolean }) {
   return (
-    <View style={styles.statusBadge}>
-      <View style={styles.statusDot} />
-      <Text style={styles.statusBadgeText}>Conectada</Text>
+    <View style={[styles.statusBadge, !connected && styles.disconnectedBadge]}>
+      <View style={[styles.statusDot, !connected && styles.disconnectedDot]} />
+      <Text style={[styles.statusBadgeText, !connected && styles.disconnectedText]}>
+        {connected ? 'Conectada' : 'Sin conexión'}
+      </Text>
     </View>
   );
+}
+
+function formatSavedAt(savedAt: string | null): string | null {
+  if (!savedAt) return null;
+  const date = new Date(savedAt);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('es-MX', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
 }
 
 export default function InicioScreen() {
   useAppThemeMode();
   const profile = useProfile();
-  const [inicio, setInicio] = useState<any>(null);
-  useEffect(() => {
-    getInicio().then(setInicio).catch(() => undefined);
-  }, []);
+  const { latestWifiChannelCache } = useNetworkAnalysis();
+  const [snapshot, setSnapshot] = useState<WifiChannelCache | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (latestWifiChannelCache) {
+        setSnapshot(latestWifiChannelCache);
+        setErrorMessage(null);
+        setLoading(false);
+      }
+      getInicio()
+        .then((result) => {
+          if (!active) return;
+          setSnapshot(preferNewestWifiCache(latestWifiChannelCache, result));
+          setErrorMessage(null);
+        })
+        .catch((error: unknown) => {
+          if (active && !latestWifiChannelCache) {
+            setErrorMessage(
+              error instanceof Error ? error.message : 'No se pudo cargar el último escaneo.',
+            );
+          }
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    }, [latestWifiChannelCache]),
+  );
+  const currentBssid = snapshot?.currentConnection?.bssid ?? null;
+  const currentNetwork =
+    currentBssid === null
+      ? null
+      : snapshot?.networks.find((network) => network.bssid === currentBssid) ?? null;
+  const signalDbm = currentNetwork?.signalDbm ?? null;
+  const savedAtLabel = formatSavedAt(snapshot?.savedAt ?? null);
+  const channelAnalysis = snapshot?.channelAnalysis ?? null;
+  const recommendedChannel = channelAnalysis?.recommendedChannel ?? null;
+  const recommendedOverlap =
+    channelAnalysis?.channels.find((item) => item.channel === recommendedChannel)
+      ?.overlappingNetworkCount ?? null;
   const firstName = profile.name.trim().split(/\s+/)[0] || 'usuario';
   const hour = new Date().getHours();
   const greeting =
@@ -121,9 +180,20 @@ export default function InicioScreen() {
             onPress={() => router.navigate('/alertas')}
             style={({ pressed }) => [styles.alertButton, pressed && styles.pressed]}>
             <Icon name="bell" color={colors.cyan} />
-            <View style={styles.alertDot} />
           </Pressable>
         </View>
+
+        {errorMessage ? (
+          <View accessibilityRole="alert" style={styles.noticeCard}>
+            <Text style={styles.noticeText}>{errorMessage}</Text>
+          </View>
+        ) : null}
+        {loading && !snapshot ? (
+          <View style={styles.noticeCard}>
+            <ActivityIndicator size="small" color={colors.cyan} />
+            <Text style={styles.noticeText}>Cargando el último escaneo guardado...</Text>
+          </View>
+        ) : null}
 
         <Pressable
           accessibilityRole="button"
@@ -144,35 +214,47 @@ export default function InicioScreen() {
             </View>
             <View style={styles.networkTitle}>
               <Text style={styles.eyebrow}>RED ACTUAL</Text>
-              <Text style={styles.networkName}>Casa_5G</Text>
+              <Text style={styles.networkName}>
+                {currentNetwork?.ssid ??
+                  (snapshot?.connected
+                    ? 'SSID no disponible'
+                    : snapshot?.savedAt
+                      ? 'Sin conexión Wi-Fi'
+                      : 'Sin escaneo guardado')}
+              </Text>
             </View>
-            <NetworkStatusBadge />
+            {snapshot?.savedAt ? (
+              <NetworkStatusBadge connected={snapshot.connected} />
+            ) : null}
           </View>
 
           <View style={styles.signalRow}>
             <View>
               <Text style={styles.metricLabel}>Intensidad de señal</Text>
-              <Text style={styles.signalQuality}>Excelente</Text>
-            </View>
-            <View style={styles.signalBars} accessibilityLabel="Señal excelente">
-              {[0, 1, 2, 3].map((bar) => (
-                <View key={bar} style={[styles.signalBar, { height: 8 + bar * 5 }]} />
-              ))}
+              <Text style={styles.signalQuality}>
+                {signalDbm === null ? 'No disponible' : `${signalDbm} dBm`}
+              </Text>
             </View>
           </View>
 
           <View style={styles.metrics}>
             <View style={styles.metric}>
-              <Text style={styles.metricLabel}>Señal</Text>
-              <Text style={styles.metricValue}>-42 dBm</Text>
-            </View>
-            <View style={styles.metric}>
               <Text style={styles.metricLabel}>Canal</Text>
-              <Text style={styles.metricValue}>6</Text>
+              <Text style={styles.metricValue}>
+                {snapshot?.currentConnection?.channel ?? 'No disponible'}
+              </Text>
             </View>
             <View style={styles.metric}>
               <Text style={styles.metricLabel}>Frecuencia</Text>
-              <Text style={styles.metricValue}>5 GHz</Text>
+              <Text style={styles.metricValue}>
+                {snapshot?.currentConnection?.band ?? 'No disponible'}
+              </Text>
+            </View>
+            <View style={styles.metric}>
+              <Text style={styles.metricLabel}>Seguridad</Text>
+              <Text style={styles.metricValue}>
+                {currentNetwork?.security ?? 'No disponible'}
+              </Text>
             </View>
           </View>
 
@@ -184,7 +266,9 @@ export default function InicioScreen() {
 
         <SectionHeading
           title="Estado de tu red"
-          subtitle="Actualizado hace 2 min"
+          subtitle={
+            savedAtLabel ? `Último escaneo: ${savedAtLabel}` : 'Sin escaneo guardado'
+          }
           action="Actualizar"
           onAction={() => router.navigate('/escaneo')}
         />
@@ -196,23 +280,27 @@ export default function InicioScreen() {
             <View style={[styles.statIcon, styles.blueIcon]}>
               <Icon name="devices" color={colors.cyan} />
             </View>
-            <Text style={styles.statNumber}>12</Text>
-            <Text style={styles.statLabel}>Dispositivos</Text>
+            <Text style={styles.statNumber}>—</Text>
+            <Text style={styles.statLabel}>Dispositivos LAN</Text>
             <View style={styles.statFoot}>
-              <View style={styles.statusDot} />
-              <Text style={styles.goodText}>Todo normal</Text>
+              <Text style={styles.unavailableText}>Descubrimiento pendiente</Text>
             </View>
           </Pressable>
 
           <View style={styles.statCard}>
-            <View style={[styles.statIcon, styles.greenIcon]}>
-              <Icon name="shield" color={colors.green} />
+            <View style={[styles.statIcon, styles.blueIcon]}>
+              <Icon name="shield" color={colors.cyan} />
             </View>
-            <Text style={styles.statNumber}>Segura</Text>
-            <Text style={styles.statLabel}>Protección WPA3</Text>
+            <Text style={[styles.statNumber, styles.securityValue]}>
+              {currentNetwork?.security ?? 'No disponible'}
+            </Text>
+            <Text style={styles.statLabel}>Cifrado detectado</Text>
             <View style={styles.statFoot}>
-              <Icon name="check" size={14} color={colors.green} />
-              <Text style={styles.goodText}>Sin riesgos</Text>
+              <Text style={styles.unavailableText}>
+                {currentNetwork?.security
+                  ? 'No es una auditoría de seguridad'
+                  : 'Dato no disponible'}
+              </Text>
             </View>
           </View>
         </View>
@@ -227,24 +315,43 @@ export default function InicioScreen() {
             </View>
             <View style={styles.recommendationTitle}>
               <Text style={styles.recommendationKicker}>RECOMENDACIÓN</Text>
-              <Text style={styles.recommendationHeading}>Mejora tu conexión</Text>
+              <Text style={styles.recommendationHeading}>
+                {recommendedChannel === null
+                  ? 'Sin recomendación disponible'
+                  : 'Canal con menos solapamiento'}
+              </Text>
             </View>
             <Icon name="chevron" size={16} color={colors.muted} />
           </View>
-          <Text style={styles.recommendationCopy}>
-            El canal 11 tiene menos interferencias y podría mejorar tu velocidad.
-          </Text>
-          <View style={styles.channelSwap}>
-            <View>
-              <Text style={styles.metricLabel}>Canal actual</Text>
-              <Text style={styles.channelValue}>6</Text>
-            </View>
-            <Text style={styles.swapArrow}>→</Text>
-            <View>
-              <Text style={styles.metricLabel}>Recomendado</Text>
-              <Text style={[styles.channelValue, styles.recommendedChannel]}>11</Text>
-            </View>
-          </View>
+          {recommendedChannel === null ? (
+            <Text style={styles.recommendationCopy}>
+              {snapshot?.savedAt
+                ? 'El último escaneo no encontró suficientes redes de 2.4 GHz para recomendar un canal.'
+                : 'Analiza tu red para generar una recomendación basada en redes detectadas.'}
+            </Text>
+          ) : (
+            <>
+              <Text style={styles.recommendationCopy}>
+                El escaneo observó {recommendedOverlap ?? 0} redes solapadas en el canal{' '}
+                {recommendedChannel}. La medición no garantiza cambios en el rendimiento.
+              </Text>
+              <View style={styles.channelSwap}>
+                <View>
+                  <Text style={styles.metricLabel}>Canal actual</Text>
+                  <Text style={styles.channelValue}>
+                    {channelAnalysis?.currentChannel ?? 'No disponible'}
+                  </Text>
+                </View>
+                <Text style={styles.swapArrow}>→</Text>
+                <View>
+                  <Text style={styles.metricLabel}>Menos solapamiento</Text>
+                  <Text style={[styles.channelValue, styles.recommendedChannel]}>
+                    {recommendedChannel}
+                  </Text>
+                </View>
+              </View>
+            </>
+          )}
         </Pressable>
 
         <SectionHeading
@@ -257,11 +364,17 @@ export default function InicioScreen() {
           onPress={() => router.navigate('/historial-escaneos')}
           style={({ pressed }) => [styles.activityCard, pressed && styles.pressed]}>
           <View style={styles.warningIcon}>
-            <Icon name="warning" size={19} color={colors.amber} />
+            <Icon name="radar" size={19} color={colors.cyan} />
           </View>
           <View style={styles.activityCopy}>
-            <Text style={styles.activityTitle}>3 redes generan interferencia</Text>
-            <Text style={styles.activitySubtitle}>Hoy, 10:42 · Riesgo bajo</Text>
+            <Text style={styles.activityTitle}>
+              {snapshot?.savedAt ? 'Último escaneo guardado' : 'Todavía no hay escaneos'}
+            </Text>
+            <Text style={styles.activitySubtitle}>
+              {snapshot?.savedAt
+                ? `${snapshot.networkCount} redes detectadas · ${savedAtLabel ?? 'fecha no disponible'}`
+                : 'Analiza la red para guardar una captura real.'}
+            </Text>
           </View>
           <Icon name="chevron" size={16} color={colors.muted} />
         </Pressable>
@@ -321,14 +434,21 @@ const styles = createThemedStyles(() => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  alertDot: {
-    position: 'absolute',
-    top: 9,
-    right: 10,
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.amber,
+  noticeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.panel,
+  },
+  noticeText: {
+    flex: 1,
+    color: colors.muted,
+    fontSize: 11,
+    lineHeight: 16,
   },
   networkCard: {
     position: 'relative',
@@ -379,6 +499,9 @@ const styles = createThemedStyles(() => StyleSheet.create({
     paddingVertical: 7,
     backgroundColor: 'rgba(87, 223, 161, 0.1)',
   },
+  disconnectedBadge: {
+    backgroundColor: 'rgba(255, 193, 107, 0.1)',
+  },
   statusDot: {
     width: 6,
     height: 6,
@@ -389,6 +512,12 @@ const styles = createThemedStyles(() => StyleSheet.create({
     color: colors.green,
     fontSize: 11,
     fontWeight: '600',
+  },
+  disconnectedDot: {
+    backgroundColor: colors.amber,
+  },
+  disconnectedText: {
+    color: colors.amber,
   },
   signalRow: {
     marginTop: 23,
@@ -401,22 +530,10 @@ const styles = createThemedStyles(() => StyleSheet.create({
     fontSize: 12,
   },
   signalQuality: {
-    color: colors.green,
+    color: colors.text,
     fontSize: 16,
     fontWeight: '700',
     marginTop: 5,
-  },
-  signalBars: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 4,
-    height: 26,
-    paddingBottom: 1,
-  },
-  signalBar: {
-    width: 6,
-    borderRadius: 4,
-    backgroundColor: colors.green,
   },
   metrics: {
     flexDirection: 'row',
@@ -507,6 +624,10 @@ const styles = createThemedStyles(() => StyleSheet.create({
     fontWeight: '700',
     marginTop: 12,
   },
+  securityValue: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
   statLabel: {
     color: colors.muted,
     fontSize: 11,
@@ -518,8 +639,8 @@ const styles = createThemedStyles(() => StyleSheet.create({
     gap: 6,
     marginTop: 11,
   },
-  goodText: {
-    color: colors.green,
+  unavailableText: {
+    color: colors.muted,
     fontSize: 10,
     fontWeight: '600',
   },
@@ -594,7 +715,7 @@ const styles = createThemedStyles(() => StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 13,
-    backgroundColor: 'rgba(255, 193, 107, 0.12)',
+    backgroundColor: 'rgba(84, 210, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
