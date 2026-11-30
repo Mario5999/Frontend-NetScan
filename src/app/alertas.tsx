@@ -39,56 +39,46 @@ function Icon({
   return <SymbolView name={icons[name]} size={size} tintColor={color} />;
 }
 
-const alerts = [
-  {
-    id: 'new-device',
-    icon: 'warning',
-    title: 'Posible dispositivo nuevo',
-    description: 'Se detectó un equipo que no reconocemos.',
-    date: 'Hoy · 10:42',
-    severity: 'Riesgo medio',
-    tone: 'warning',
-  },
-  {
-    id: 'channel',
-    icon: 'chart',
-    title: 'Canal saturado',
-    description: '3 redes cercanas comparten tu canal actual.',
-    date: 'Ayer · 18:20',
-    severity: 'Riesgo bajo',
-    tone: 'info',
-  },
-  {
-    id: 'weak-signal',
-    icon: 'signal',
-    title: 'Señal débil detectada',
-    description: 'La señal cayó por debajo de -70 dBm.',
-    date: '22 jun · 14:06',
-    severity: 'Información',
-    tone: 'blue',
-  },
-] as const;
+type AlertItem = Awaited<ReturnType<typeof getAlertas>>['alerts'][number];
 
 export default function AlertasScreen() {
   useAppThemeMode();
-  const [unreadAlerts, setUnreadAlerts] = useState<string[]>(['new-device']);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [demoResponse, setDemoResponse] = useState(false);
+
   useEffect(() => {
     getAlertas()
-      .then((data) => setUnreadAlerts(data.alerts.filter((item: any) => !item.read).map((item: any) => item.id)))
-      .catch(() => undefined);
+      .then((data) => {
+        setDemoResponse(Boolean(data.demo));
+        setAlerts(data.demo ? [] : data.alerts);
+        setErrorMessage(null);
+      })
+      .catch((error: unknown) => {
+        setErrorMessage(
+          error instanceof Error ? error.message : 'No se pudieron cargar las alertas.',
+        );
+      })
+      .finally(() => setLoading(false));
   }, []);
+
+  const unreadCount = alerts.filter((alert) => !alert.read).length;
 
   const markAllAsRead = async () => {
     try {
-      await markAlertasRead();
-      setUnreadAlerts([]);
-    } catch {
-      setUnreadAlerts([]);
+      const result = await markAlertasRead();
+      if (result.demo) {
+        setErrorMessage('El backend todavía no guarda el estado de lectura de las alertas.');
+        return;
+      }
+      setAlerts((current) => current.map((alert) => ({ ...alert, read: true })));
+      setErrorMessage(null);
+    } catch (error: unknown) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'No se pudieron marcar las alertas como leídas.',
+      );
     }
-  };
-
-  const markAsRead = (alertId: string) => {
-    setUnreadAlerts((current) => current.filter((id) => id !== alertId));
   };
 
   return (
@@ -125,27 +115,28 @@ export default function AlertasScreen() {
 
         <View style={styles.summaryCard}>
           <View style={styles.summaryIcon}>
-            <Icon name="shield" size={26} color={colors.green} />
+            <Icon name="shield" size={26} color={colors.cyan} />
           </View>
           <View style={styles.summaryCopy}>
-            <Text style={styles.summaryTitle}>Tu red está protegida</Text>
+            <Text style={styles.summaryTitle}>Estado de alertas</Text>
             <Text style={styles.summaryDescription}>
-              No hay amenazas críticas ahora
+              Avisos generados por los análisis de tu cuenta.
             </Text>
           </View>
-          <View style={styles.protectedDot} />
         </View>
 
         <View style={styles.sectionHeader}>
           <View>
             <Text style={styles.sectionTitle}>Recientes</Text>
             <Text style={styles.sectionSubtitle}>
-              {unreadAlerts.length > 0
-                ? `${unreadAlerts.length} alerta sin leer`
-                : 'Todo está al día'}
+              {loading
+                ? 'Cargando alertas...'
+                : unreadCount > 0
+                  ? `${unreadCount} alerta${unreadCount === 1 ? '' : 's'} sin leer`
+                  : 'Sin alertas pendientes'}
             </Text>
           </View>
-          {unreadAlerts.length > 0 ? (
+          {unreadCount > 0 ? (
             <Pressable
               accessibilityRole="button"
               onPress={markAllAsRead}
@@ -155,56 +146,69 @@ export default function AlertasScreen() {
           ) : null}
         </View>
 
+        {errorMessage ? (
+          <View accessibilityRole="alert" style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No se pudieron cargar las alertas</Text>
+            <Text style={styles.emptyDescription}>{errorMessage}</Text>
+          </View>
+        ) : null}
+
         <View style={styles.alertList}>
           {alerts.map((alert) => {
-            const isUnread = unreadAlerts.includes(alert.id);
+            const tone = alert.tone ?? 'blue';
             const toneStyle =
-              alert.tone === 'warning'
+              tone === 'warning'
                 ? styles.alertIconWarning
-                : alert.tone === 'info'
+                : tone === 'info'
                   ? styles.alertIconInfo
                   : styles.alertIconBlue;
             const iconColor =
-              alert.tone === 'warning'
+              tone === 'warning'
                 ? colors.yellow
-                : alert.tone === 'info'
+                : tone === 'info'
                   ? colors.green
                   : colors.cyan;
             return (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${alert.title}. ${alert.description} ${alert.date}. ${alert.severity}${isUnread ? '. Sin leer' : ''}`}
+              <View
+                accessibilityLabel={`${alert.title}. ${alert.description} ${alert.date}. ${alert.severity}${alert.read ? '' : '. Sin leer'}`}
                 key={alert.id}
-                onPress={() => markAsRead(alert.id)}
-                style={({ pressed }) => [
-                  styles.alertItem,
-                  isUnread && styles.alertItemUnread,
-                  pressed && styles.pressed,
-                ]}>
+                style={[styles.alertItem, !alert.read && styles.alertItemUnread]}>
                 <View style={[styles.alertIcon, toneStyle]}>
-                  <Icon name={alert.icon} size={19} color={iconColor} />
+                  <Icon name={alert.icon ?? 'signal'} size={19} color={iconColor} />
                 </View>
                 <View style={styles.alertCopy}>
                   <View style={styles.alertTitleRow}>
                     <Text numberOfLines={1} style={styles.alertTitle}>
                       {alert.title}
                     </Text>
-                    {isUnread ? <View style={styles.unreadDot} /> : null}
+                    {!alert.read ? <View style={styles.unreadDot} /> : null}
                   </View>
                   <Text style={styles.alertDescription}>{alert.description}</Text>
                   <Text style={styles.alertMeta}>
                     {alert.date} · {alert.severity}
                   </Text>
                 </View>
-              </Pressable>
+              </View>
             );
           })}
         </View>
+
+        {!loading && !errorMessage && alerts.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>
+              {demoResponse ? 'Alertas reales todavía no disponibles' : 'No hay alertas'}
+            </Text>
+            <Text style={styles.emptyDescription}>
+              {demoResponse
+                ? 'El backend respondió con datos de demostración, que no se muestran como avisos reales.'
+                : 'Aquí aparecerán los avisos reales cuando el backend los genere y guarde.'}
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
 }
-
 const styles = createThemedStyles(() => StyleSheet.create({
   screen: {
     flex: 1,
@@ -302,6 +306,24 @@ const styles = createThemedStyles(() => StyleSheet.create({
     color: colors.muted,
     fontSize: 11,
     marginTop: 5,
+  },
+  emptyState: {
+    padding: 16,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.panel,
+    gap: 6,
+  },
+  emptyTitle: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  emptyDescription: {
+    color: colors.muted,
+    fontSize: 11,
+    lineHeight: 16,
   },
   protectedDot: {
     width: 8,

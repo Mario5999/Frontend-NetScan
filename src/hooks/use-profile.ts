@@ -1,16 +1,15 @@
 import { useSyncExternalStore } from 'react';
+import type { AccountProfile } from '@/services/backend';
 
-type Profile = {
-  name: string;
-  email: string;
-  photoUri: string | null;
-};
-
-let profile: Profile = {
-  name: 'Alex Morgan',
-  email: 'alex.morgan@email.com',
+const emptyProfile: AccountProfile = {
+  name: '',
+  firstName: '',
+  lastName: '',
+  email: '',
   photoUri: null,
 };
+
+let profile = emptyProfile;
 
 const listeners = new Set<() => void>();
 
@@ -27,7 +26,12 @@ export function useProfile() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
-export function updateProfile(changes: Pick<Profile, 'name' | 'photoUri'>) {
-  profile = { ...profile, ...changes };
+export function updateProfile(nextProfile: AccountProfile) {
+  profile = nextProfile;
+  listeners.forEach((listener) => listener());
+}
+
+export function clearProfile() {
+  profile = emptyProfile;
   listeners.forEach((listener) => listener());
 }

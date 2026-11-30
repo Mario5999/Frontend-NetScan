@@ -1,3 +1,11 @@
+import type { WifiChannelCache } from './backend';
+import {
+  getWifiBand,
+  getWifiChannel,
+  type DetectedWifiNetwork,
+  type WifiChannelScan,
+} from './wifi-scan';
+
 export type WifiMeasurement = {
   connected: boolean;
   signalDbm?: number;
@@ -19,135 +27,161 @@ export type WifiAnalysisResult = {
   recommendations: string[];
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+export type LocalChannelAnalysis = NonNullable<WifiChannelCache['channelAnalysis']>;
+
+const candidateChannels24Ghz = [1, 6, 11] as const;
+
+function getSignalQuality(signalDbm: number | null): WifiAnalysisResult['signal']['quality'] {
+  if (signalDbm === null) return 'unavailable';
+  if (signalDbm >= -50) return 'excellent';
+  if (signalDbm >= -60) return 'good';
+  if (signalDbm >= -70) return 'fair';
+  return 'weak';
 }
 
-function isSignalQuality(
-  value: unknown,
-): value is WifiAnalysisResult['signal']['quality'] {
-  return (
-    value === 'excellent' ||
-    value === 'good' ||
-    value === 'fair' ||
-    value === 'weak' ||
-    value === 'unavailable'
-  );
-}
+/** Calcula el resultado en el dispositivo; esta función no realiza solicitudes de red. */
+export function analyzeWifiMeasurement(measurement: WifiMeasurement): WifiAnalysisResult {
+  const frequencyMhz = measurement.frequencyMhz ?? null;
+  const signalDbm = measurement.connected ? measurement.signalDbm ?? null : null;
+  const quality = measurement.connected ? getSignalQuality(signalDbm) : 'unavailable';
+  const recommendations: string[] = [];
 
-function isPrivateIpv4(hostname: string): boolean {
-  const segments = hostname.split('.');
-  if (
-    segments.length !== 4 ||
-    segments.some((segment) => !/^\d+$/.test(segment) || Number(segment) > 255)
-  ) {
-    return false;
+  if (!measurement.connected) {
+    recommendations.push('Conéctate a una red Wi-Fi para medir su señal.');
+  } else if (signalDbm === null) {
+    recommendations.push('Android no proporcionó la intensidad de señal en este escaneo.');
+  } else if (quality === 'weak') {
+    recommendations.push('La señal es débil; prueba acercarte al router o reducir obstáculos.');
+  } else if (quality === 'fair') {
+    recommendations.push('La señal es moderada; acercarte al router podría mejorarla.');
   }
 
-  const [first, second] = segments.map(Number);
-  return (
-    first === 10 ||
-    first === 127 ||
-    (first === 192 && second === 168) ||
-    (first === 172 && second >= 16 && second <= 31) ||
-    (first === 169 && second === 254)
-  );
-}
-
-function parseResult(value: unknown): WifiAnalysisResult {
-  if (!isRecord(value) || !isRecord(value.signal) || !isRecord(value.security)) {
-    throw new Error('El backend devolvió un resultado de análisis inválido.');
-  }
-
-  const quality = value.signal.quality;
-  if (
-    typeof value.connected !== 'boolean' ||
-    (value.signal.dbm !== null && typeof value.signal.dbm !== 'number') ||
-    !isSignalQuality(quality) ||
-    (value.frequencyMhz !== null && typeof value.frequencyMhz !== 'number') ||
-    (value.band !== null && typeof value.band !== 'string') ||
-    value.security.status !== 'not_assessed' ||
-    typeof value.security.message !== 'string' ||
-    !Array.isArray(value.recommendations) ||
-    !value.recommendations.every((item) => typeof item === 'string')
-  ) {
-    throw new Error('El backend devolvió un resultado de análisis inválido.');
+  if (measurement.connected && frequencyMhz === null) {
+    recommendations.push('No se pudo obtener la frecuencia de la conexión.');
   }
 
   return {
-    connected: value.connected,
-    signal: {
-      dbm: value.signal.dbm,
-      quality,
-    },
-    frequencyMhz: value.frequencyMhz,
-    band: value.band,
+    connected: measurement.connected,
+    signal: { dbm: signalDbm, quality },
+    frequencyMhz,
+    band: frequencyMhz === null ? null : getWifiBand(frequencyMhz),
     security: {
       status: 'not_assessed',
-      message: value.security.message,
+      message: 'Se muestra el tipo de cifrado anunciado por la red; no es una auditoría del router.',
     },
-    recommendations: value.recommendations,
+    recommendations,
   };
 }
 
-export async function analyzeWifiMeasurement(
-  measurement: WifiMeasurement,
-): Promise<WifiAnalysisResult> {
-  const configuredUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (!configuredUrl) {
-    throw new Error('Configura EXPO_PUBLIC_API_URL con la dirección HTTPS de tu backend.');
-  }
+export function calculateLocalChannelAnalysis(
+  networks: DetectedWifiNetwork[],
+  connectedBssid: string | null,
+  currentFrequencyMhz: number | null,
+): LocalChannelAnalysis | null {
+  const networks24Ghz = networks.filter(
+    (network) => getWifiBand(network.frequencyMhz) === '2.4 GHz' && getWifiChannel(network.frequencyMhz) !== null,
+  );
+  if (networks24Ghz.length === 0) return null;
 
-  let backendUrl: URL;
-  try {
-    backendUrl = new URL(configuredUrl);
-  } catch {
-    throw new Error('EXPO_PUBLIC_API_URL no contiene una dirección válida.');
-  }
-  const isLocalDevelopmentHttp =
-    __DEV__ &&
-    process.env.EXPO_PUBLIC_ALLOW_LOCAL_HTTP === 'true' &&
-    backendUrl.protocol === 'http:' &&
-    isPrivateIpv4(backendUrl.hostname);
-  if (
-    (backendUrl.protocol !== 'https:' && !isLocalDevelopmentHttp) ||
-    backendUrl.username ||
-    backendUrl.password ||
-    backendUrl.search ||
-    backendUrl.hash
-  ) {
-    throw new Error(
-      'Usa HTTPS para el backend; HTTP solo se permite en desarrollo con una IP privada y EXPO_PUBLIC_ALLOW_LOCAL_HTTP=true.',
-    );
-  }
+  const currentChannel =
+    currentFrequencyMhz !== null && getWifiBand(currentFrequencyMhz) === '2.4 GHz'
+      ? getWifiChannel(currentFrequencyMhz)
+      : null;
+  const otherNetworks = networks24Ghz.filter((network) => network.bssid !== connectedBssid);
+  const channels = candidateChannels24Ghz.map((channel) => ({
+    channel,
+    overlappingNetworkCount: otherNetworks.filter((network) => {
+      const networkChannel = getWifiChannel(network.frequencyMhz);
+      return networkChannel !== null && Math.abs(networkChannel - channel) < 5;
+    }).length,
+  }));
+  const recommendedChannel = [...channels].sort(
+    (left, right) =>
+      left.overlappingNetworkCount - right.overlappingNetworkCount || left.channel - right.channel,
+  )[0]?.channel;
 
-  const baseUrl = backendUrl.toString().replace(/\/+$/, '');
-  const response = await fetch(`${baseUrl}/api/vistas/red/escaneo`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(measurement),
-  });
+  if (recommendedChannel === undefined) return null;
+  return { band: '2.4 GHz', currentChannel, recommendedChannel, channels };
+}
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new Error('El backend respondió con un formato que no es JSON.');
-  }
+/** Recalcula campos derivados a partir de la captura guardada recibida de la API. */
+export function applyLocalWifiAnalysis(cache: WifiChannelCache): WifiChannelCache {
+  const networks = cache.networks.map((network) => ({
+    ...network,
+    channel: getWifiChannel(network.frequencyMhz),
+    band: getWifiBand(network.frequencyMhz),
+  }));
+  const currentFrequencyMhz = cache.currentConnection?.frequencyMhz ?? null;
+  const currentConnection = cache.currentConnection
+    ? {
+        ...cache.currentConnection,
+        band: currentFrequencyMhz === null ? null : getWifiBand(currentFrequencyMhz),
+        channel: currentFrequencyMhz === null ? null : getWifiChannel(currentFrequencyMhz),
+      }
+    : null;
 
-  if (!response.ok) {
-    const message =
-      isRecord(payload) &&
-      isRecord(payload.error) &&
-      typeof payload.error.message === 'string'
-        ? payload.error.message
-        : 'No se pudo analizar la conexión Wi-Fi.';
-    throw new Error(message);
-  }
+  return {
+    ...cache,
+    networks,
+    currentConnection,
+    channelAnalysis: calculateLocalChannelAnalysis(
+      networks,
+      currentConnection?.bssid ?? null,
+      currentFrequencyMhz,
+    ),
+  };
+}
 
-  if (!isRecord(payload) || payload.ok !== true) {
-    throw new Error('El backend devolvió una respuesta de análisis inválida.');
-  }
+/** Conserva la captura local más reciente si el backend aún no tiene esa captura. */
+export function preferNewestWifiCache(
+  localCache: WifiChannelCache | null,
+  remoteCache: WifiChannelCache,
+): WifiChannelCache {
+  if (!localCache?.savedAt) return remoteCache;
+  if (!remoteCache.savedAt) return localCache;
 
-  return parseResult(payload.result);
+  const localTime = Date.parse(localCache.savedAt);
+  const remoteTime = Date.parse(remoteCache.savedAt);
+  return Number.isFinite(localTime) && (!Number.isFinite(remoteTime) || localTime >= remoteTime)
+    ? localCache
+    : remoteCache;
+}
+
+export function createLocalWifiChannelCache(
+  scan: WifiChannelScan,
+  savedAt: string | null = null,
+): WifiChannelCache {
+  const networks = scan.networks.map((network) => ({
+    ...network,
+    channel: getWifiChannel(network.frequencyMhz),
+    band: getWifiBand(network.frequencyMhz),
+  }));
+  const currentConnection =
+    scan.currentFrequencyMhz !== null || scan.currentBssid !== null
+      ? {
+          bssid: scan.currentBssid,
+          frequencyMhz: scan.currentFrequencyMhz,
+          band:
+            scan.currentFrequencyMhz === null ? null : getWifiBand(scan.currentFrequencyMhz),
+          channel:
+            scan.currentFrequencyMhz === null ? null : getWifiChannel(scan.currentFrequencyMhz),
+        }
+      : null;
+
+  return {
+    ok: true,
+    demo: false,
+    status: networks.length > 0 ? 'completed' : 'empty',
+    savedAt,
+    source: 'android-wifi-scan',
+    connected: scan.connected,
+    currentConnection,
+    networkCount: networks.length,
+    networks,
+    channelAnalysis: calculateLocalChannelAnalysis(
+      networks,
+      scan.currentBssid,
+      scan.currentFrequencyMhz,
+    ),
+  };
 }

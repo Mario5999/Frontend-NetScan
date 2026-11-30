@@ -3,8 +3,11 @@ import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ThemedStatusBar as StatusBar } from '@/components/themed-status-bar';
 import { SymbolView } from 'expo-symbols';
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import {
+  Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -15,7 +18,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
-import { Alert } from 'react-native';
 import { register } from '@/services/backend';
 
 const icons = {
@@ -34,7 +36,27 @@ const icons = {
   },
 } as const;
 
+const weekdays = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+
 type IconName = keyof typeof icons;
+
+function toDateOnly(value: Date) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function fromDateOnly(value: string) {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function displayDate(value: string) {
+  if (!value) return '';
+  const [year, month, day] = value.split('-');
+  return `${day}/${month}/${year}`;
+}
 
 function Icon({
   name,
@@ -58,6 +80,9 @@ export default function RegistroScreen() {
   const [confirmation, setConfirmation] = useState('');
   const [accepted, setAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [datePickerVisible, setDatePickerVisible] = useState(false);
+  const [draftBirthDate, setDraftBirthDate] = useState(() => new Date(2000, 0, 1));
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date(2000, 0, 1));
   const insets = useSafeAreaInsets();
 
   const passwordsMatch = confirmation.length > 0 && password === confirmation;
@@ -74,7 +99,7 @@ export default function RegistroScreen() {
   const submit = async () => {
     if (canSubmit) {
       try {
-        await register({
+        const result = await register({
           firstName,
           lastName,
           email,
@@ -83,6 +108,13 @@ export default function RegistroScreen() {
           confirmation,
           termsAccepted: accepted,
         });
+        if (result.created !== true) {
+          Alert.alert(
+            'No se pudo registrar',
+            'El backend no confirmó la creación de la cuenta. No se inició sesión.',
+          );
+          return;
+        }
         router.replace('/inicio-sesion');
       } catch (error) {
         Alert.alert('No se pudo registrar', error instanceof Error ? error.message : 'Verifica los datos.');
@@ -91,6 +123,22 @@ export default function RegistroScreen() {
   };
 
   const goBack = () => router.back();
+  const openDatePicker = () => {
+    const initialDate = birthDate ? fromDateOnly(birthDate) : new Date();
+    if (!birthDate) initialDate.setFullYear(initialDate.getFullYear() - 18);
+    setDraftBirthDate(initialDate);
+    setCalendarMonth(new Date(initialDate.getFullYear(), initialDate.getMonth(), 1));
+    setDatePickerVisible(true);
+  };
+  const calendarDays = Array.from(
+    { length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate() },
+    (_, index) => index + 1,
+  );
+  const calendarStartOffset = new Date(
+    calendarMonth.getFullYear(), calendarMonth.getMonth(), 1,
+  ).getDay();
+  const today = new Date();
+  today.setHours(23, 59, 59, 999);
 
   return (
     <View style={styles.screen}>
@@ -215,21 +263,16 @@ export default function RegistroScreen() {
 
               <View style={styles.field}>
                 <Text style={styles.fieldLabel}>Fecha de nacimiento</Text>
-                <View style={styles.inputContainer}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={birthDate ? `Fecha de nacimiento: ${displayDate(birthDate)}` : 'Seleccionar fecha de nacimiento'}
+                  onPress={openDatePicker}
+                  style={({ pressed }) => [styles.inputContainer, pressed && styles.pressed]}>
                   <Icon name="calendar" size={19} />
-                  <TextInput
-                    accessibilityLabel="Fecha de nacimiento"
-                    autoComplete="birthdate-full"
-                    keyboardType="numbers-and-punctuation"
-                    onChangeText={setBirthDate}
-                    placeholder="DD/MM/AAAA"
-                    placeholderTextColor={colors.placeholder}
-                    returnKeyType="next"
-                    selectionColor={colors.cyan}
-                    style={styles.input}
-                    value={birthDate}
-                  />
-                </View>
+                  <Text style={[styles.input, !birthDate && styles.datePlaceholder]}>
+                    {birthDate ? displayDate(birthDate) : 'Selecciona una fecha'}
+                  </Text>
+                </Pressable>
               </View>
 
               <View style={styles.field}>
@@ -374,6 +417,109 @@ export default function RegistroScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setDatePickerVisible(false)}
+        transparent
+        visible={datePickerVisible}>
+        <View style={styles.dateModalOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar calendario"
+            onPress={() => setDatePickerVisible(false)}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.dateModalCard}>
+            <Text style={styles.dateModalTitle}>Fecha de nacimiento</Text>
+            <Text style={styles.dateModalDescription}>Selecciona día, mes y año.</Text>
+            {Platform.OS === 'web' ? (
+              <View style={styles.webCalendar}>
+                <View style={styles.calendarMonthHeader}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Mes anterior"
+                    onPress={() => setCalendarMonth(new Date(
+                      calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1,
+                    ))}
+                    style={styles.calendarNavButton}>
+                    <Text style={styles.calendarNavText}>‹</Text>
+                  </Pressable>
+                  <Text style={styles.calendarMonthTitle}>
+                    {calendarMonth.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' })}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Mes siguiente"
+                    onPress={() => setCalendarMonth(new Date(
+                      calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1,
+                    ))}
+                    style={styles.calendarNavButton}>
+                    <Text style={styles.calendarNavText}>›</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.calendarGrid}>
+                  {weekdays.map((weekday, index) => (
+                    <View key={`weekday-${index}`} style={styles.calendarDayCell}>
+                      <Text style={styles.calendarWeekday}>{weekday}</Text>
+                    </View>
+                  ))}
+                  {Array.from({ length: calendarStartOffset }, (_, index) => (
+                    <View key={`empty-${index}`} style={styles.calendarDayCell} />
+                  ))}
+                  {calendarDays.map((day) => {
+                    const date = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day);
+                    const selected = toDateOnly(date) === toDateOnly(draftBirthDate);
+                    const disabled = date > today;
+                    return (
+                      <Pressable
+                        key={day}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${day} ${calendarMonth.toLocaleDateString('es-MX', { month: 'long' })}`}
+                        accessibilityState={{ selected, disabled }}
+                        disabled={disabled}
+                        onPress={() => setDraftBirthDate(date)}
+                        style={[styles.calendarDayCell, selected && styles.calendarDaySelected, disabled && styles.calendarDayDisabled]}>
+                        <Text style={[styles.calendarDayText, selected && styles.calendarDaySelectedText, disabled && styles.calendarDayDisabledText]}>
+                          {day}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : (
+              <DateTimePicker
+                accentColor={colors.cyan}
+                display={Platform.OS === 'ios' ? 'inline' : 'calendar'}
+                locale="es_MX"
+                maximumDate={new Date()}
+                mode="date"
+                onValueChange={(_event, selectedDate) => setDraftBirthDate(selectedDate)}
+                presentation="inline"
+                themeVariant="dark"
+                value={draftBirthDate}
+              />
+            )}
+            <View style={styles.dateModalActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setDatePickerVisible(false)}
+                style={({ pressed }) => [styles.dateCancelButton, pressed && styles.pressed]}>
+                <Text style={styles.dateCancelText}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setBirthDate(toDateOnly(draftBirthDate));
+                  setDatePickerVisible(false);
+                }}
+                style={({ pressed }) => [styles.dateConfirmButton, pressed && styles.pressed]}>
+                <Text style={styles.dateConfirmText}>Usar fecha</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -532,6 +678,127 @@ const styles = createThemedStyles(() => StyleSheet.create({
     color: '#edf7ff',
     fontSize: 12,
     paddingVertical: 10,
+  },
+  datePlaceholder: {
+    color: colors.placeholder,
+  },
+  dateModalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 20,
+    backgroundColor: 'rgba(0, 8, 18, 0.72)',
+  },
+  dateModalCard: {
+    width: '100%',
+    maxWidth: 380,
+    alignSelf: 'center',
+    gap: 10,
+    padding: 18,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.panel,
+  },
+  dateModalTitle: {
+    color: '#edf7ff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  dateModalDescription: {
+    color: colors.muted,
+    fontSize: 12,
+  },
+  webCalendar: {
+    gap: 10,
+    paddingVertical: 6,
+  },
+  calendarMonthHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  calendarNavButton: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: 'rgba(5, 20, 35, 0.75)',
+  },
+  calendarNavText: {
+    color: colors.cyan,
+    fontSize: 25,
+    lineHeight: 28,
+  },
+  calendarMonthTitle: {
+    color: '#edf7ff',
+    fontSize: 14,
+    fontWeight: '700',
+    textTransform: 'capitalize',
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  calendarDayCell: {
+    width: '14.2857%',
+    aspectRatio: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+  },
+  calendarWeekday: {
+    color: colors.muted,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  calendarDayText: {
+    color: '#edf7ff',
+    fontSize: 12,
+  },
+  calendarDaySelected: {
+    backgroundColor: colors.cyan,
+  },
+  calendarDaySelectedText: {
+    color: colors.background,
+    fontWeight: '700',
+  },
+  calendarDayDisabled: {
+    opacity: 0.25,
+  },
+  calendarDayDisabledText: {
+    color: colors.muted,
+  },
+  dateModalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 4,
+  },
+  dateCancelButton: {
+    minHeight: 42,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  dateCancelText: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  dateConfirmButton: {
+    minHeight: 42,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: colors.cyan,
+  },
+  dateConfirmText: {
+    color: colors.background,
+    fontSize: 12,
+    fontWeight: '700',
   },
   passwordToggle: {
     padding: 4,

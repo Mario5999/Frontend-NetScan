@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ThemedStatusBar as StatusBar } from '@/components/themed-status-bar';
 import { SymbolView } from 'expo-symbols';
@@ -17,10 +17,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createThemedStyles, themeColors as colors, useAppThemeMode } from '@/hooks/use-app-theme';
 import { Alert } from 'react-native';
 import { solicitarRecuperacion } from '@/services/backend';
+import { useProfile } from '@/hooks/use-profile';
 
 export default function RecuperarContrasenaScreen() {
   useAppThemeMode();
-  const [email, setEmail] = useState('');
+  const profile = useProfile();
+  const { email: emailParam } = useLocalSearchParams<{ email?: string }>();
+  const initialEmail =
+    typeof emailParam === 'string' && emailParam.trim() ? emailParam.trim() : profile.email;
+  const [email, setEmail] = useState(initialEmail);
+  const emailLocked = Boolean(initialEmail);
   const insets = useSafeAreaInsets();
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
@@ -116,6 +122,7 @@ export default function RecuperarContrasenaScreen() {
                     autoCapitalize="none"
                     autoComplete="email"
                     autoCorrect={false}
+                    editable={!emailLocked}
                     keyboardType="email-address"
                     onChangeText={setEmail}
                     onSubmitEditing={continueRecovery}
@@ -164,7 +171,9 @@ export default function RecuperarContrasenaScreen() {
                 tintColor={colors.green}
               />
               <Text style={styles.noteText}>
-                Usaremos este correo únicamente para verificar que la cuenta te pertenece.
+                {emailLocked
+                  ? 'Usaremos el correo vinculado para el cambio de contraseña.'
+                  : 'Usaremos este correo únicamente para verificar que la cuenta te pertenece.'}
               </Text>
             </View>
           </View>
