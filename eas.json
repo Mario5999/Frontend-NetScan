@@ -4,8 +4,8 @@
       "distribution": "internal",
       "environment": "preview",
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://192.168.0.123:3100",
-        "EXPO_PUBLIC_ALLOW_LOCAL_HTTP": "true"
+        "EXPO_PUBLIC_API_URL": "https://backend-net-scan.vercel.app/",
+        "EXPO_PUBLIC_ALLOW_LOCAL_HTTP": "false"
       },
       "android": {
         "buildType": "apk"

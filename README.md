@@ -1,66 +1,23 @@
-# NetScan Expo app
+# NetScan · Frontend
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Aplicación académica desarrollada con Expo, React Native y Expo Router. La app consume la API REST de NetScan para crear cuentas, iniciar sesión, consultar el perfil y sincronizar mediciones e historial. Las preferencias de tema y notificaciones se guardan en el dispositivo.
 
-## Get started
+- [Backend NetScan](https://github.com/Mario5999/Backend-NetScan)
+- [Esquema y migraciones PostgreSQL](https://github.com/Mario5999/BD-NetScan)
+- [Estado HTTP del backend](https://backend-net-scan.vercel.app/)
 
-1. Install dependencies
+## Ejecutar en local
 
-   ```bash
-   npm install
-   ```
+1. Instala las dependencias con `npm ci`.
+2. Configura `EXPO_PUBLIC_API_URL` con la URL del backend accesible desde el dispositivo. Para usar una API local desde un teléfono Android, indica la IP privada del equipo en la misma red y establece `EXPO_PUBLIC_ALLOW_LOCAL_HTTP=true`. El perfil EAS `preview` apunta al backend HTTPS.
+3. Usa `npx expo run:android` para compilar con los módulos nativos. Cuando tengas una compilación de desarrollo, inicia Metro con `npx expo start --dev-client`.
 
-2. Configure EXPO_PUBLIC_API_URL with the backend address reachable from the phone. For local Android development, use the PC private Wi-Fi IP and EXPO_PUBLIC_ALLOW_LOCAL_HTTP=true; use HTTPS in production. Wi-Fi discovery and analysis run on the Android device. The app sends measurements and the locally calculated result to the backend for storage; channel captures also include nearby network SSID, BSSID, security, frequency, signal, and the local channel analysis.
+El teléfono Android obtiene las mediciones Wi-Fi según los permisos y las capacidades del dispositivo. La app calcula el resultado y lo sincroniza con la API, que lo asocia a la cuenta. Las funciones nativas no están disponibles de la misma forma en web. Las alertas siguen siendo de demostración.
 
-3. Build the Android development app so the native Wi-Fi module is included:
+## Comprobaciones
 
-   ```bash
-   npx expo run:android
-   ```
+Ejecuta `npx expo lint` y `npx tsc --noEmit`. Para comprobar la integración completa, usa una cuenta de prueba y una red autorizada. Confirma que la medición sincronizada aparezca en el historial.
 
-   Wi-Fi discovery requires Android location permission, as required by Android. The app reads network details on-device and sends scan records to the configured backend for storage.
+## Licencia
 
-4. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+El archivo [LICENSE](LICENSE) conserva la licencia MIT y la atribución a Expo incluidas con la plantilla. La licencia del código propio del proyecto se confirma por separado.
